@@ -2,8 +2,6 @@
 
 - 課程規定原文：`local/ECE552_Project.md`（不進 git）
 - 截止：2026-12-03（proposal 需重交、status report、presentation、final report 4–8 頁）
-- 2026-10-29：老師表示 SPU 稀疏注意力電路不算架構專案，要 microarchitecture 類題目。
-  舊的 SPU proposal、PPT、方塊圖已全部刪除，ISCAS 論文本身不受影響。
 - 可以只重現一篇論文或一個架構，不必創新。
 - **10-29 定題：Hawkeye（Jain & Lin, ISCA 2016），在 gem5 實作。** 往年課程專案有「DRRIP and BRRIP Caching」（見課程規定原文），proposal 要交代差別；RRIP 當基準。
 - 以下候選清單保留作紀錄。
