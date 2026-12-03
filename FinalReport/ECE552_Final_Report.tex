@@ -92,8 +92,7 @@ xalancbmk with a 4\,MB LLC, and what the lack of bypassing costs
 %% ------------------------------------------------------------------
 \section{Background and Related Work}
 
-\emph{Heuristic policies.} LRU and LFU rank lines by recency or
-frequency~\cite{hp6}. DIP~\cite{dip} inserts most lines at the LRU position and
+\emph{Heuristic policies.} DIP~\cite{dip} inserts most lines at the LRU position and
 uses set dueling, i.e., a few sets that each run a fixed policy, to choose the
 better insertion policy at run time. RRIP~\cite{rrip} predicts how soon each
 line will be re-referenced with a 2- or 3-bit counter per line. SRRIP inserts
@@ -119,12 +118,9 @@ Mockingjay~\cite{mockingjay} replaces Hawkeye's binary prediction with a
 prediction of the reuse distance, and it evicts the line that it expects to be
 reused furthest in the future.
 
-\emph{Our work.} The policies above were evaluated in trace-driven simulators
-with simple models of the core and the memory system. We replicate the two
-policies at the center of this line of work in gem5, where the LLC sees the
-full traffic of a cycle-level system. Our focus is on validating the two
-implementations and on explaining where the policies lose, rather than on a
-new policy.
+\emph{Our work.} These policies were evaluated in trace-driven simulators. We
+replicate the two at the center of this line of work in gem5, where the LLC
+sees the full traffic of a cycle-level system.
 
 %% ------------------------------------------------------------------
 \section{The Two Policies}
@@ -210,9 +206,9 @@ re-reference prediction value (RRPV) of 0. Otherwise it is
 first. If there is none, it evicts the oldest friendly line and, if the line is
 in a sampled set, lowers the counter of the PC that brought it in.
 
-Where the paper and the authors' CRC2 code differ, we follow the code. For
-example, the code uses 2K 5-bit counters instead of 8K 3-bit counters, and it
-limits OPTgen to 14 lines of a 16-way set.
+We use the parameters of the authors' later CRC2 version, e.g., 2K 5-bit
+counters instead of 8K 3-bit counters, and an OPTgen limit of 14 lines of a
+16-way set.
 
 \subsection{Mockingjay}
 
@@ -228,8 +224,7 @@ counts down once every 8 accesses to the set, so it becomes negative when the
 line is overdue. Mockingjay evicts the line with the largest $|$ETR$|$, which is
 either reused furthest in the future or most overdue. If the incoming line
 would be reused later than every line in the set, Mockingjay does not insert
-it. We follow a public ChampSim implementation, whose parameters match the
-paper.
+it. We use the paper's parameters.
 
 \emph{Storage.} For a 2\,MB LLC, the added structures of our Hawkeye take
 30.0\,KB (28\,KB in the paper, because the CRC2 code records every access in
@@ -238,6 +233,18 @@ OPTgen), and those of Mockingjay take 31.91\,KB, the same as the paper.
 %% ------------------------------------------------------------------
 \section{Implementation in gem5}
 \label{sec:impl}
+
+\emph{What we reused and what we built.} The algorithms come from the two
+papers. The authors' code, i.e., the CRC2 version of Hawkeye and a public
+implementation of Mockingjay, is written for ChampSim, whose replacement
+interface differs from gem5's, so it cannot be compiled into gem5. We wrote
+both gem5 policies from the papers and consulted that code only for details
+that the papers leave open, such as initial counter values and how the
+parameters scale with the cache size. The baselines LRU, SRRIP, BRRIP, DRRIP,
+and SHiP are gem5's own implementations, which we use unmodified. Everything
+else is our own work, i.e., the two gem5 policies and the adaptations below,
+three gem5 fixes, the system configuration, the microbenchmarks, the
+reference models and the checker, and all experiments and analyses.
 
 A gem5 replacement policy keeps state for each line and implements four calls.
 \texttt{reset} is called when a line is filled, \texttt{touch} when it hits,
@@ -271,9 +278,7 @@ trained on 8.7 million of them in mcf, so both policies now ignore them.
 Second, gem5 dropped the PC when the L1 forwarded a software prefetch, so 28\%
 of omnetpp's LLC accesses had no PC. We now copy the PC to the forwarded
 request. Third, gem5's x86-64 \texttt{newfstatat} system call used the wrong
-file-status structure, so omnetpp and gcc failed to start. After these fixes,
-the only LLC requests without a PC are the L2's writebacks and clean-eviction
-notices.
+file-status structure, so omnetpp and gcc failed to start.
 
 \emph{Instruction lines.} In gem5, the PC of an instruction fetch is the fetch
 address itself. Each instruction line thus has its own PC, and its prediction
@@ -290,7 +295,7 @@ sampled cache.
 CPU model (O3CPU) and the cache hierarchy of Fig.~\ref{fig:arch}(a), which
 follows Table~2 of the Hawkeye paper. The LLC is mostly inclusive, and there is
 no hardware prefetcher. The baselines are gem5's LRU, SRRIP, BRRIP, DRRIP, and
-SHiP. DRRIP uses 32 dueling sets for each of its two policies.
+SHiP, unmodified. DRRIP uses 32 dueling sets for each of its two policies.
 
 \emph{Workloads.} We use the speed versions of mcf, omnetpp, and xalancbmk from
 SPEC CPU2017~\cite{spec17}, and the rate versions of gcc, xz, and deepsjeng,
@@ -309,11 +314,6 @@ LLC. \emph{thrash} loops over a 3\,MB array, so each set cycles through 24 lines
 with 16 ways. \emph{mix} alternates a pass over a 1\,MB reused array with a
 24\,MB stream that is never reused. Each program prints a checksum, which must
 be the same under every policy.
-
-\emph{Validation.} The debug flag of each policy logs every LLC event and every
-decision. A Python reference model reads only the order of events and the way
-that gem5 chose from the log. It computes everything else on its own and
-compares each decision with gem5's.
 
 \emph{Offline trace analysis.} To explain the results, we log every LLC event
 of a SPEC run from the end of the fast-forward and replay it through Python
@@ -354,14 +354,16 @@ Mockingjay & fit, thrash, mix & 1,362,923 & 1,571,344 & 0 \\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:valid} summarizes the check. For Hawkeye, the model compares
+The debug flag of each policy logs every LLC event and decision. A Python
+reference model takes only the order of events and gem5's chosen ways from the
+log and computes everything else itself (Table~\ref{tab:valid}). For Hawkeye,
+it compares
 every OPTgen decision, predictor counter, prediction, RRPV, and victim,
 including the aging of other lines and the detraining of evicted friendly
 lines. For Mockingjay, it compares every ETR and victim. Victims include those
 caused by writebacks, and there is no mismatch in any run.
 Because gem5's victims depend on all earlier decisions, a single wrong counter
-or priority would soon show up as a wrong victim. The omnetpp run rarely
-fills its cache, so victim choices are covered mainly by the other runs.
+or priority would soon show up as a wrong victim.
 
 A check that never fails could also be too weak, so we introduced two errors
 into the Hawkeye model and replayed the thrash log. Breaking ties among
@@ -369,9 +371,7 @@ friendly lines in favor of the first way instead of the last caused 101 victim
 mismatches. Removing the detraining caused 32,760 counter mismatches and 34,717
 RRPV mismatches. We also replayed the Mockingjay logs through a version of the
 model that chooses its own victims instead of following gem5, and it hit and
-missed on exactly the same gcc and omnetpp accesses as gem5. Finally, we reran
-the Mockingjay experiments on a second machine, and every miss count and IPC
-was identical.
+missed on exactly the same gcc and omnetpp accesses as gem5.
 
 \begin{table}[t]
 \centering
@@ -472,8 +472,8 @@ by 0.5\%. Section~\ref{sec:xalanc} explains this loss.
 
 \emph{omnetpp, gcc, xz, and deepsjeng.} On these benchmarks, no policy changes
 IPC by more than 1.5\%. On omnetpp, every policy has more misses than LRU at
-every size. At 2\,MB, BRRIP and Hawkeye lose the most (39.2\% and 20.4\%). On gcc, Hawkeye loses
-6.2\% while HawkeyeI gains 3.1\%. Section~\ref{sec:analysis} shows why there is
+every size. At 2\,MB, BRRIP and Hawkeye lose the most (39.2\% and 20.4\%).
+Section~\ref{sec:analysis} shows why there is
 little to gain on these benchmarks and why the original policies lose.
 
 \emph{Comparison with the papers.} Our gains are smaller than the reported
@@ -691,10 +691,6 @@ Archit. News}, vol. 39, no. 2, pp. 1--7, 2011.
 \bibitem{gem5v20}
 J. Lowe-Power \emph{et al.}, ``The gem5 simulator: Version 20.0+,''
 arXiv:2007.03152, 2020.
-
-\bibitem{hp6}
-J. L. Hennessy and D. A. Patterson, \emph{Computer Architecture: A Quantitative
-Approach}, 6th ed. Morgan Kaufmann, 2019.
 
 \bibitem{dip}
 M. K. Qureshi, A. Jaleel, Y. N. Patt, S. C. Steely Jr., and J. Emer, ``Adaptive
