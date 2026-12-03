@@ -1,0 +1,21 @@
+<section id="summary">
+<h2 class="t">Takeaways</h2>
+<p class="sub">Both policies work in gem5, and we know where they help</p>
+<div class="body" style="flex-direction:column; gap:44px;">
+<div style="display:flex; gap:36px; align-items:flex-start;">
+<div class="ic"><x-icon name="Verified"></x-icon></div>
+<div style="flex:1;"><p class="h2x">Built and verified</p><p class="xx">Hawkeye and Mockingjay run in gem5, written from the papers, with every decision checked against our models.</p></div>
+</div>
+<div style="display:flex; gap:36px; align-items:flex-start;">
+<div class="ic dark"><x-icon name="Lightning"></x-icon></div>
+<div style="flex:1;"><p class="h2x">They win where memory matters</p><p class="xx">On mcf, up to 14% faster than LRU, and Mockingjay beats Hawkeye, as the papers report.</p></div>
+</div>
+<div style="display:flex; gap:36px; align-items:flex-start;">
+<div class="ic gray"><x-icon name="Search"></x-icon></div>
+<div style="flex:1;"><p class="h2x">They can lose where LRU is already near-ideal</p><p class="xx">Instruction lines, sampling blind spots and a short horizon explain the losses.</p></div>
+</div>
+<p class="qa">Thank you. Questions?</p>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  Check  ·  Results  ·  <span class="on">Lessons</span></p><p>10 / 10</p></div>
+<aside>To wrap up. First, we built both policies in gem5 from the papers and checked every decision they make against our own models. One design choice we had to make, storing data that Mockingjay would normally skip, costs it at most 4.7 percent more misses. Second, where memory really matters, as in mcf, both policies beat everything built into gem5, and Mockingjay beats Hawkeye, which matches what the papers report. Third, where LRU is already close to ideal, learning can only hurt, and our traces show why: instruction lines, the sets that are never sampled, and Mockingjay’s short horizon. Natural next steps are testing with hardware prefetchers and multiple cores. Thank you, and we are happy to take questions.</aside>
+</section>

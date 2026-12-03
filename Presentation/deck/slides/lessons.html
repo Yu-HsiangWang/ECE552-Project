@@ -1,0 +1,23 @@
+<section id="lessons">
+<h2 class="t">Why the learning policies sometimes lose</h2>
+<p class="sub">Three blind spots we found by tracing every cache access</p>
+<div class="body">
+<div class="card" style="flex:1;">
+<p class="h">Every instruction looks new</p>
+<p class="x">In gem5, each instruction line has its own ID, so many are never learned, and some are wrongly thrown out.</p>
+<p class="k">Fix: always keep them. gcc goes from 6% more misses to 3% fewer.</p>
+</div>
+<div class="card" style="flex:1;">
+<p class="h">Learning from only 3% of the cache</p>
+<p class="x">Hawkeye learns from 64 of 2,048 sets. Hot code that never touches them is never corrected.</p>
+<p class="k">One function reuses its data ~130 times, yet Hawkeye marks it “toss” every time.</p>
+</div>
+<div class="card" style="flex:1;">
+<p class="h">Mockingjay can’t see far</p>
+<p class="x">It tracks reuse only up to 128 accesses per set. In a big 4 MB cache, longer reuses look dead.</p>
+<p class="k">xalancbmk, 4 MB: 30% more misses than LRU, but only 0.5% slower.</p>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  Check  ·  Results  ·  <span class="on">Lessons</span></p><p>9 / 10</p></div>
+<aside>Our traces also show three blind spots in the policies themselves. First, in gem5 every instruction line carries its own ID, so the predictor sees each one as brand new. Many are never learned, and some get thrown out by mistake. A one-line fix, always keeping instruction lines, turns gcc from a small loss into a small win. Second, Hawkeye only learns from 64 of the 2,048 sets in the cache, about 3 percent. Some hot code never touches those sets, so its prediction is never corrected. One function in omnetpp reuses its data about 130 times, yet Hawkeye marks it to be thrown out every single time. Third, Mockingjay only tracks reuse up to 128 accesses per set. In a big cache, data that comes back later looks dead to it, so on xalancbmk with 4 megabytes it has 30 percent more misses than LRU, although the program is only half a percent slower.</aside>
+</section>

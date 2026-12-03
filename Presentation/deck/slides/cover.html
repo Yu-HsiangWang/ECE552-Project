@@ -1,0 +1,30 @@
+<section id="cover">
+<div style="display:flex; justify-content:space-between; align-items:flex-start;">
+<div style="width:1060px;">
+<p class="eyebrow">CS 550 / ECE 552 FINAL PROJECT</p>
+<h1 class="ctitle">Hawkeye &amp; Mockingjay in gem5</h1>
+<p class="csub">Two cache policies that learn from a perfect, future-knowing one, rebuilt and tested in a real simulator</p>
+<p class="team">Vito Wang  ·  Endong Dai  ·  Xiaotian Tong</p>
+</div>
+<div class="stack">
+<div class="lvl"><p>CPU</p></div>
+<div class="down"></div>
+<div class="lvl"><p>L1 and L2 caches</p></div>
+<div class="down"></div>
+<div class="lvl hot"><p><b>Last-level cache</b></p><p class="note">our policies decide what stays</p></div>
+<div class="down"></div>
+<div class="lvl"><p>Main memory</p><p class="note">hundreds of cycles away</p></div>
+</div>
+</div>
+<div class="steps" style="margin-top:auto;">
+<div class="step"><p class="n">1  Problem</p><p class="d">which line to throw out when the cache is full</p></div>
+<p class="chev">›</p>
+<div class="step"><p class="n">2  Build</p><p class="d">two published policies, made to run in gem5</p></div>
+<p class="chev">›</p>
+<div class="step"><p class="n">3  Check</p><p class="d">every decision compared with a reference model</p></div>
+<p class="chev">›</p>
+<div class="step"><p class="n">4  Results</p><p class="d">where they win, and why they sometimes lose</p></div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>1 / 10</p></div>
+<aside>We are Vito, Endong and Xiaotian. Our project is about one small decision that every processor makes billions of times: when the last-level cache is full, which piece of data should it throw out? A bad choice sends the processor to main memory, which takes hundreds of cycles. We took two published policies, Hawkeye and Mockingjay, that learn this decision from a perfect policy that knows the future. Neither existed in gem5, so we built them there, checked every single decision they make, and measured where they help and where they hurt. The talk follows the four steps at the bottom: the problem, what we built, how we checked it, and the results.</aside>
+</section>

@@ -1,0 +1,27 @@
+<section id="problem">
+<h2 class="t">When the cache is full, what should leave?</h2>
+<p class="sub">A wrong choice means a trip to main memory: hundreds of cycles</p>
+<div class="body">
+<div style="width:760px; display:flex; flex-direction:column; gap:28px;">
+<div style="display:flex; align-items:center; gap:24px;">
+<div class="slot new"><p>E</p></div>
+<p style="font-size:30px; color:#A00000;">new data arrives</p>
+</div>
+<x-shape kind="arrow-down" style="background:#CC0000; width:40px; height:80px; margin-left:40px;"></x-shape>
+<div class="slots">
+<div class="slot"><p>A</p></div>
+<div class="slot"><p>B</p></div>
+<div class="slot"><p>C</p></div>
+<div class="slot"><p>D</p></div>
+</div>
+<p style="font-size:30px; color:#222222;">The cache is full. One of A–D must go.</p>
+<p style="font-size:30px; color:#222222; line-height:1.35;"><b>LRU</b>, the usual rule: throw out the one <b>used longest ago</b>.</p>
+</div>
+<div style="flex:1; display:flex; flex-direction:column; gap:32px;">
+<div class="card"><p class="h">LRU fails on loops</p><p class="x">Loop over 5 items with only 4 slots: A B C D E A B C … LRU always throws out the item needed next.</p><p class="k">Every access misses</p></div>
+<div class="card"><p class="h">LRU fails on one-time data</p><p class="x">A stream that is never reused pushes the useful data out.</p><p class="k">Useful data is lost</p></div>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p><span class="on">Problem</span>  ·  Build  ·  Check  ·  Results  ·  Lessons</p><p>2 / 10</p></div>
+<aside>Here is the problem in one picture. The cache holds A, B, C and D, and new data E arrives. One of them has to leave. The usual rule is LRU: throw out whatever was used longest ago. It sounds reasonable, but it fails in two common situations. First, a loop that is just a bit bigger than the cache. With five items and four slots, LRU always throws out exactly the item we need next, so every single access misses. Second, data that is used only once, like a big stream, pushes the useful data out of the cache. Each of these misses costs a trip to main memory, which is hundreds of cycles.</aside>
+</section>

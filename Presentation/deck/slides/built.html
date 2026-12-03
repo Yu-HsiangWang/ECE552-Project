@@ -1,0 +1,27 @@
+<section id="built">
+<h2 class="t">What existed, and what we built</h2>
+<p class="sub">The algorithms are published. Making them work in gem5 was our job.</p>
+<div class="body">
+<div class="card" style="flex:1;">
+<p class="h">Already existed (not our work)</p>
+<ul>
+<li>The two papers, i.e., the algorithms</li>
+<li>The authors’ code for ChampSim, a different simulator. It does not run in gem5.</li>
+<li>gem5 with its built-in LRU, RRIP, DRRIP and SHiP. We only use them as baselines.</li>
+<li>The SPEC CPU2017 programs</li>
+</ul>
+</div>
+<div class="card pink" style="flex:1;">
+<p class="h">What we built</p>
+<ul>
+<li>Hawkeye and Mockingjay for gem5, from the papers (~650 lines of C++ each)</li>
+<li>Workarounds for what gem5 can’t do, e.g., skip storing new data</li>
+<li>Fixes for 3 gem5 bugs that broke learning or kept programs from starting</li>
+<li>Test programs, 2 Python reference models, a decision checker</li>
+<li>108 SPEC simulations and a trace-based analysis</li>
+</ul>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  <span class="on">Build</span>  ·  Check  ·  Results  ·  Lessons</p><p>4 / 10</p></div>
+<aside>To be clear about what is ours. The algorithms come from the two papers. The authors also published code, but it is written for ChampSim, a different and much simpler simulator, and it cannot run in gem5. gem5 itself already has LRU, RRIP, DRRIP and SHiP, and we only use those as baselines. What we built is on the right. We wrote both policies for gem5 from the papers, about 650 lines of C++ each. gem5 cannot do some things the papers assume, for example it cannot skip storing a new line, so we designed workarounds. We found and fixed three gem5 bugs, two that broke the learning and one that kept programs from starting. We also wrote test programs, two Python reference models and a checker, and ran 108 SPEC simulations.</aside>
+</section>

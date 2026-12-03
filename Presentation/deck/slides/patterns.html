@@ -1,0 +1,33 @@
+<section id="patterns">
+<h2 class="t">Test patterns: both learn what LRU cannot</h2>
+<p class="sub">Miss rate after 20 passes over the data (lower is better)</p>
+<div class="body" style="flex-direction:column; gap:40px;">
+<div style="display:flex; gap:48px;">
+<div style="flex:1;">
+<p class="ctitle2">Loop bigger than the cache</p>
+<p class="ccap">3 MB array, 2 MB cache</p>
+<div class="hb">
+<div class="row"><p class="lab">LRU</p><div class="track"><div class="fill c-base" style="width:100%;"></div></div><p class="val">100%</p></div>
+<div class="row"><p class="lab">BRRIP</p><div class="track"><div class="fill c-base" style="width:40.6%;"></div></div><p class="val">40.6%</p></div>
+<div class="row"><p class="lab">Hawkeye</p><div class="track"><div class="fill c-hk" style="width:41%;"></div></div><p class="val">41.0%</p></div>
+<div class="row"><p class="lab">Mockingjay</p><div class="track"><div class="fill c-mj" style="width:44.5%;"></div></div><p class="val">44.5%</p></div>
+<div class="row"><p class="lab">OPT (ideal)</p><div class="track"><div class="fill c-opt" style="width:36.5%;"></div></div><p class="val">36.5%</p></div>
+</div>
+</div>
+<div style="flex:1;">
+<p class="ctitle2">Reused data + one-time stream</p>
+<p class="ccap">1 MB reused, 24 MB streamed</p>
+<div class="hb">
+<div class="row"><p class="lab">LRU</p><div class="track"><div class="fill c-base" style="width:100%;"></div></div><p class="val">100%</p></div>
+<div class="row"><p class="lab">BRRIP</p><div class="track"><div class="fill c-base" style="width:95.4%;"></div></div><p class="val">95.4%</p></div>
+<div class="row"><p class="lab">Hawkeye</p><div class="track"><div class="fill c-hk" style="width:88.7%;"></div></div><p class="val">88.7%</p></div>
+<div class="row"><p class="lab">Mockingjay</p><div class="track"><div class="fill c-mj" style="width:91.2%;"></div></div><p class="val">91.2%</p></div>
+<div class="row"><p class="lab">OPT (ideal)</p><div class="track"><div class="fill c-opt" style="width:88.4%;"></div></div><p class="val">88.4%</p></div>
+</div>
+</div>
+</div>
+<div class="card"><p class="x" style="margin-top:0px;">Hawkeye is within 0.3 points of the ideal on the mix. Mockingjay learns more slowly: from 6 to 20 passes, its gap to Hawkeye shrinks from 10 to 3 points on the loop.</p></div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  Check  ·  <span class="on">Results</span>  ·  Lessons</p><p>6 / 10</p></div>
+<aside>First, two small test programs that we wrote to show the patterns from the problem slide. On the left, a loop that is a bit bigger than the cache. LRU misses every single time, as expected. Hawkeye and Mockingjay keep part of the loop and cut the misses by more than half, close to the ideal OPT. BRRIP, a built-in policy designed for exactly this pattern, does about as well. On the right, reused data mixed with a stream that is used only once. Here the built-in policies barely help, while Hawkeye is within 0.3 points of the ideal. Mockingjay gets there more slowly. It needs more passes to learn, and its gap to Hawkeye shrinks as the program runs longer.</aside>
+</section>

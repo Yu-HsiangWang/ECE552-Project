@@ -1,0 +1,22 @@
+<section id="room">
+<h2 class="t">Most programs leave little room to win</h2>
+<p class="sub">Misses the ideal policy (OPT) could remove, relative to LRU</p>
+<div class="body">
+<div style="flex:1;">
+<p class="ccap" style="margin-top:0px;">Same 2 MB cache traces, replayed from an empty cache</p>
+<div class="hb">
+<div class="row"><p class="lab">xalancbmk</p><div class="track"><div class="fill c-mj" style="width:91.7%;"></div></div><p class="val">55%</p></div>
+<div class="row"><p class="lab">mcf</p><div class="track"><div class="fill c-mj" style="width:45.5%;"></div></div><p class="val">27%</p></div>
+<div class="row"><p class="lab">xz</p><div class="track"><div class="fill c-base" style="width:8%;"></div></div><p class="val">4.8%</p></div>
+<div class="row"><p class="lab">gcc</p><div class="track"><div class="fill c-base" style="width:4.7%;"></div></div><p class="val">2.8%</p></div>
+<div class="row"><p class="lab">omnetpp</p><div class="track"><div class="fill c-base" style="width:1.5%;"></div></div><p class="val">0.9%</p></div>
+<div class="row"><p class="lab">deepsjeng</p><div class="track"><div class="fill c-base" style="width:0.5%;"></div></div><p class="val">0.2%</p></div>
+</div>
+</div>
+<div style="width:560px;">
+<div class="card"><p class="h">omnetpp: every policy loses to LRU</p><p class="x">Its misses are almost all data it has never touched before. Nothing is left to win, so every wrong guess is a pure loss.</p><p class="k">Hawkeye: 20% more misses than LRU</p></div>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  Check  ·  <span class="on">Results</span>  ·  Lessons</p><p>8 / 10</p></div>
+<aside>On the other programs the gains were small, and some were losses. To understand why, we recorded every cache access and asked how many misses the ideal policy could remove compared with LRU. On xalancbmk and mcf there is a lot of room, 55 and 27 percent. On the other four programs there is almost none, below 5 percent. omnetpp is the extreme case. Its misses are almost all data it has never touched before, so the ideal policy removes less than one percent. When there is nothing to win, any wrong guess is a pure loss, and that is why every policy, even gem5’s built-in ones, loses to LRU on omnetpp. Hawkeye loses the most there, with 20 percent more misses.</aside>
+</section>

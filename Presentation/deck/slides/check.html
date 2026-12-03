@@ -1,0 +1,22 @@
+<section id="check">
+<h2 class="t">Every decision checked, one by one</h2>
+<p class="sub">gem5’s log is replayed through our own Python models: 0 mismatches</p>
+<div class="body" style="flex-direction:column; gap:64px;">
+<div class="flow">
+<div class="fbox"><p class="fh">Run a program in gem5</p><p class="fd">test patterns, gcc, omnetpp</p></div>
+<p class="chev">›</p>
+<div class="fbox"><p class="fh">Log every cache event</p><p class="fd">accesses, writebacks, evictions</p></div>
+<p class="chev">›</p>
+<div class="fbox"><p class="fh">Python model decides again</p><p class="fd">its own predictions and victims</p></div>
+<p class="chev">›</p>
+<div class="fbox end"><p class="fh">Compare every step</p><p class="fd">same prediction? same victim?</p></div>
+</div>
+<div style="display:flex; justify-content:space-between;">
+<div class="stat" style="width:480px;"><p class="big">3.0 M</p><p class="lbl">cache accesses replayed, both policies together</p></div>
+<div class="stat" style="width:480px;"><p class="big">0</p><p class="lbl">mismatches in any prediction, priority or eviction</p></div>
+<div class="stat" style="width:480px;"><p class="big">2 / 2</p><p class="lbl">bugs we planted on purpose were caught</p></div>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  <span class="on">Check</span>  ·  Results  ·  Lessons</p><p>5 / 10</p></div>
+<aside>How do we know our versions are correct, and not just running? We made gem5 write down every cache event and every decision. Then our own Python models, written separately from the C++ code, read the same events and make every decision again on their own: which data to keep, which to throw out, and every prediction. We compared the two step by step on our test patterns and on two real programs, gcc and omnetpp. That is three million cache accesses across both policies, and there was not a single mismatch. To make sure the checker is not too weak, we planted two small bugs on purpose, and it caught both of them immediately.</aside>
+</section>

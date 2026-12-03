@@ -1,0 +1,37 @@
+<section id="mcf">
+<h2 class="t">Memory-heavy program: Mockingjay wins most</h2>
+<p class="sub">IPC speedup over LRU on mcf, the one memory-heavy SPEC program</p>
+<div class="body">
+<div style="flex:1; display:flex; flex-direction:column;">
+<div class="legend">
+<div><div class="sw c-base"></div><p>Best built-in policy</p></div>
+<div><div class="sw c-hk"></div><p>Hawkeye</p></div>
+<div><div class="sw c-mj"></div><p>Mockingjay</p></div>
+</div>
+<div class="vchart">
+<div class="grp">
+<div class="vb"><p class="v">+1.2%</p><div class="bar c-base" style="height:32px;"></div></div>
+<div class="vb"><p class="v">+1.6%</p><div class="bar c-hk" style="height:42px;"></div></div>
+<div class="vb"><p class="v">+1.0%</p><div class="bar c-mj" style="height:26px;"></div></div>
+</div>
+<div class="grp">
+<div class="vb"><p class="v">0.0%</p><div class="bar c-base" style="height:3px;"></div></div>
+<div class="vb"><p class="v">+1.4%</p><div class="bar c-hk" style="height:37px;"></div></div>
+<div class="vb"><p class="v">+4.0%</p><div class="bar c-mj" style="height:106px;"></div></div>
+</div>
+<div class="grp">
+<div class="vb"><p class="v">+1.5%</p><div class="bar c-base" style="height:40px;"></div></div>
+<div class="vb"><p class="v">+7.6%</p><div class="bar c-hk" style="height:201px;"></div></div>
+<div class="vb"><p class="v">+14.4%</p><div class="bar c-mj" style="height:380px;"></div></div>
+</div>
+</div>
+<div class="xlabs"><p>1 MB cache</p><p>2 MB cache</p><p>4 MB cache</p></div>
+</div>
+<div style="width:520px; display:flex; flex-direction:column; gap:32px;">
+<div class="card"><div class="stat"><p class="big" style="color:#427E93;">+14%</p><p class="lbl">faster on a 4 MB cache, with 19% fewer misses</p></div></div>
+<div class="card"><div class="stat"><p class="big">~2×</p><p class="lbl">Mockingjay’s gain over Hawkeye’s at 2 and 4 MB, the same order as in the papers</p></div></div>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p>Problem  ·  Build  ·  Check  ·  <span class="on">Results</span>  ·  Lessons</p><p>7 / 10</p></div>
+<aside>Now real programs from SPEC CPU2017. We tested six, and mcf is the one that really stresses memory: it misses in the cache about forty times more often than the others. This is the kind of program the original papers focus on, and here both learning policies clearly win. The gray bars are the best of gem5’s built-in policies, which gain at most one and a half percent. Hawkeye gains up to 7.6 percent, and Mockingjay up to 14.4 percent with a 4 megabyte cache, where it removes 19 percent of the misses. At 2 and 4 megabytes Mockingjay gains about twice as much as Hawkeye, which is the same order the papers report.</aside>
+</section>

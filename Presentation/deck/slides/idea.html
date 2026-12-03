@@ -1,0 +1,28 @@
+<section id="idea">
+<h2 class="t">The ideal policy needs to see the future</h2>
+<p class="sub">Two published policies learn from what the ideal would have done</p>
+<div class="body" style="gap:0px; align-items:stretch;">
+<div class="card" style="flex:1;">
+<div class="ic gray"><x-icon name="Star"></x-icon></div>
+<p class="h" style="margin-top:24px;">Belady’s OPT (1966)</p>
+<p class="x">Throws out the data needed <b>furthest in the future</b>.</p>
+<p class="k">Perfect, but no hardware can see the future</p>
+</div>
+<p class="chev">›</p>
+<div class="card" style="flex:1;">
+<div class="ic"><x-icon name="Check"></x-icon></div>
+<p class="h" style="margin-top:24px;">Hawkeye (2016)</p>
+<p class="x">Replays OPT on <b>past</b> accesses and learns, for each instruction, whether its data is worth keeping.</p>
+<p class="k">A keep-or-toss label</p>
+</div>
+<p class="chev">›</p>
+<div class="card" style="flex:1;">
+<div class="ic dark"><x-icon name="Clock"></x-icon></div>
+<p class="h" style="margin-top:24px;">Mockingjay (2022)</p>
+<p class="x">Learns <b>when</b> each piece of data will be used again, and throws out the one needed last.</p>
+<p class="k">An expiry date on every line</p>
+</div>
+</div>
+<div class="foot"><p>Wang · Dai · Tong  ·  CS 550 / ECE 552</p><p><span class="on">Problem</span>  ·  Build  ·  Check  ·  Results  ·  Lessons</p><p>3 / 10</p></div>
+<aside>The perfect answer has been known since 1966. Belady’s algorithm, called OPT, throws out the data that will be needed furthest in the future. It is provably the best, but no real hardware can see the future. Hawkeye and Mockingjay get around this by learning from the past. Hawkeye looks back at recent accesses, works out what OPT would have done, and learns for each instruction whether the data it brings in is worth keeping. It is like putting a keep-or-toss label on the data. Mockingjay goes one step further. It learns when each piece of data will be used again, like an expiry date, and throws out the one that will be needed last, which is exactly what OPT does.</aside>
+</section>

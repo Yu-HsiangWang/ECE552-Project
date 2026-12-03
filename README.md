@@ -1,7 +1,30 @@
-# ECE552 課程專案：重現 Hawkeye 快取替換策略（10-29 定題）
+# ECE552 課程專案：在 gem5 重現 Hawkeye 與 Mockingjay 快取替換策略
+
+## 目前狀態與交接（2026-12-03，接手先讀這節）
+
+- **時程**：期末簡報 12-04 上台；期末報告約 12-06 截止，不收遲交。
+- **實驗全部完成**，不需要再跑 EC2。最完整的結果與分析在 `results/07_final_runs.md`，所有 SPEC 數字在 `results/06_all_policies.csv`。
+- **期末報告**：`FinalReport/ECE552_Final_Report.tex`（PDF 同目錄）。
+  - IEEEtran conference、11pt、1 吋邊界，8 頁含參考文獻，已經滿頁，要加內容得先刪。
+  - 用 tectonic 編譯。Fig. 2 由 `FinalReport/fig/make_figs.py` 產生，需要 matplotlib。
+- **期末簡報**：10 頁，做在 claude.ai 的 Slides artifact 上，可從頁面匯出 .pptx。連結不放在這個公開 repo。
+  - 原始檔在 `Presentation/deck/`，逐頁文字與英文講稿在 `Presentation/slides_outline.md`。
+  - 老師要求上台不要太技術，要讓同學都聽得懂。
+- **老師對 status report 的要求**（報告第 IV 節開頭和簡報第 4 頁已處理）：
+  - 寫清楚哪些來自開源碼或 gem5、哪些是我們做的。
+  - LRU、SRRIP、BRRIP、DRRIP、SHiP 是 gem5 內建，我們沒有實作也沒有修改，只做設定。
+  - 「能不能在 gem5 實作」不算研究問題。
+- **分工寫法**：Hawkeye、驗證、trace 分析歸 Vito；Mockingjay 的 gem5 實作照實寫 Endong；Xiaotian 負責 Mockingjay 參考模型與儲存成本。
+- **規則**：
+  - 先 fetch 再直接推 main。commit 只用 Yu-Hsiang Wang 的身分，不加 Co-Authored-By。
+  - `local/` 與 `*.pem` 不進 git。
+  - CRC2 的 Hawkeye 原始碼（UT 授權）不放進 repo，也不複製 ChampSim 版 Mockingjay 的程式碼。
+- **剩下的事**：組員審閱報告、決定簡報誰講哪幾頁。
+
+## 早期紀錄
 
 - 課程規定原文：`local/ECE552_Project.md`（不進 git）
-- 截止：2026-12-03（proposal 需重交、status report、presentation、final report 4–8 頁）
+- 原訂截止：2026-12-03（proposal 需重交、status report、presentation、final report 4–8 頁），後來簡報改為 12-04、報告約 12-06。
 - 可以只重現一篇論文或一個架構，不必創新。
 - **10-29 定題：Hawkeye（Jain & Lin, ISCA 2016），在 gem5 實作。** 往年課程專案有「DRRIP and BRRIP Caching」（見課程規定原文），proposal 要交代差別；RRIP 當基準。
 - 以下候選清單保留作紀錄。
@@ -121,3 +144,5 @@
   - 九種策略的 20 輪微基準（`results/07_micro.csv`）。
   - SPEC LLC trace 離線分析：不能 bypass 的代價（只有 mcf 4 MB 明顯，4.7%）、xalancbmk 4 MB 的損失、Hawkeye 與 Mockingjay 在 omnetpp 的損失。
 - 11-18：期末報告初稿 `FinalReport/`（8 頁）。
+- 12-02：報告加上「What we reused and what we built」一段（老師要求分清開源碼與自己的工作），仍 8 頁。
+- 12-03：期末簡報（10 頁，非技術聽眾）原始檔與講稿放進 `Presentation/`。
