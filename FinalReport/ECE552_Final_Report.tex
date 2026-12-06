@@ -22,105 +22,92 @@ Cache Replacement Policies in gem5}
 
 \begin{abstract}
 Hawkeye and Mockingjay are last-level cache (LLC) replacement policies that
-learn from Belady's optimal algorithm. Hawkeye learns whether the optimal
-policy would keep the lines that each instruction brings in, and Mockingjay
-learns how far in the future these lines will be reused. Both were proposed
-and evaluated in trace-driven simulators, and gem5 includes neither of them. We
-implement both policies in gem5 and fix three gem5 problems that would
-otherwise corrupt their training. Python reference models replay gem5's logs
-and agree with every prediction, priority, and eviction on three
-microbenchmarks and two SPEC CPU2017 benchmarks. On six SPEC CPU2017
-benchmarks with 1 to 4\,MB LLCs, Mockingjay removes 11.6\% and 19.2\% of the
-LLC misses of mcf at 2 and 4\,MB, close to twice the reductions of Hawkeye,
-and improves IPC by up to 14.4\%. This ordering agrees with the original
-papers. Both policies lose to LRU on omnetpp. Using LLC traces, we show that
-LRU is within 1\% of the optimal policy on this benchmark, and that 65\% of
-Hawkeye's extra misses come from instructions whose PCs never access the sets
-that Hawkeye samples, so their predictions are never corrected. We also find
-that our gem5 version of Mockingjay, which cannot bypass the LLC, has at most
-4.7\% more misses than the original design would.
+learn from Belady's optimal algorithm (OPT). Hawkeye learns whether OPT would
+keep the lines that each instruction brings in, and Mockingjay learns how far
+in the future these lines will be reused. We implement both in gem5, which
+includes neither, and fix three gem5 problems that would otherwise corrupt
+their training. Python reference models agree with every prediction, priority,
+and eviction in gem5's logs of three microbenchmarks and two SPEC CPU2017
+benchmarks. On mcf, the most memory-intensive of our six SPEC
+CPU2017 benchmarks, Mockingjay beats Hawkeye, as in the original papers. It
+removes 11.6\% (2\,MB LLC) and 19.2\% (4\,MB) of LRU's misses, close to twice
+Hawkeye's reductions, and improves IPC over LRU by 4.0\% and 14.4\%. Both policies
+lose to LRU on omnetpp. LLC traces show that our measured region falls in
+omnetpp's network-setup phase, where 99\% of LRU's misses are first uses of a
+line, which no policy can avoid, so even OPT removes only 0.9\%. In addition,
+65\% of Hawkeye's extra misses there come from instructions whose PCs never
+access the sets that Hawkeye samples. Without bypassing, which gem5 lacks, our
+Mockingjay has at most an estimated 4.7\% more misses than the original
+design.
 \end{abstract}
 
 %% ------------------------------------------------------------------
 \section{Introduction}
 
-The last-level cache (LLC) is the last on-chip structure before DRAM. An LLC
-miss needs a DRAM access that takes hundreds of cycles, and an out-of-order
-processor can hide only part of this latency. When the LLC is full, the
-replacement policy chooses which line to evict, and this choice largely decides
-the miss rate. The common least-recently-used (LRU) policy fails when a program
-cycles through a working set larger than the cache, and when data that is never
-reused pushes useful lines out. Improved policies handle some of these
-patterns, for example by inserting new lines with a low priority~\cite{rrip} or
-by learning which instructions bring in lines that are reused~\cite{ship}.
-However, each is built around a particular class of access patterns.
+A miss in the last-level cache (LLC) goes to DRAM and costs hundreds of
+cycles, of which an out-of-order core hides only part. When the LLC is full,
+the replacement policy chooses the line to evict, and this choice largely sets
+the miss rate. Least-recently-used (LRU) replacement fails when a program loops over more
+data than the cache holds and when data that is never reused pushes useful
+lines out. Later policies~\cite{rrip,ship} handle some of these patterns, but
+each targets one class of access patterns.
 
-Belady's algorithm~\cite{belady}, also called OPT, evicts the line whose next
-use lies furthest in the future. It is optimal but needs future knowledge.
+Belady's algorithm~\cite{belady}, or OPT, evicts the line whose next use lies
+furthest in the future. It is optimal but needs knowledge of the future.
 Hawkeye~\cite{hawkeye} computes what OPT would have done on past accesses and
-learns which instructions bring in lines that OPT would keep. On
-memory-intensive SPEC CPU2006 benchmarks, it improves IPC over LRU by 8.4\%.
-Its follow-up, Mockingjay~\cite{mockingjay}, predicts how far in the future
-each line will be reused, which lets it order lines the way OPT does. On a
-single core without prefetching, it improves IPC over LRU by 5.7\%, compared
-with 4.4\% for Hawkeye. Both policies were evaluated in trace-driven
-simulators built for the Cache Replacement Championships~\cite{crc2}, and
-gem5~\cite{gem5,gem5v20} includes neither of them.
+learns which instructions bring in lines that OPT keeps. On memory-intensive
+SPEC CPU2006 benchmarks, it improves IPC over LRU by 8.4\%. Its successor,
+Mockingjay~\cite{mockingjay}, predicts how far in the future each line will be
+reused, which lets it rank lines the way OPT does. On a single core without
+prefetching, it improves IPC over LRU by 5.7\%, against 4.4\% for Hawkeye. Both
+were evaluated in trace-driven simulators built for the Cache Replacement
+Championships~\cite{crc2}, and gem5~\cite{gem5,gem5v20} has neither.
 
-Moving these policies into gem5 is not a direct translation. gem5's caches
-pass more kinds of requests to the policy, such as writebacks, clean-eviction
-notices, and instruction fetches, and the policy cannot refuse an insertion.
-Each of these differences can change what the policies learn. This project
-replicates both policies in gem5 and asks whether their reported behavior holds
-in this setting. We make the following contributions.
+gem5 differs from these simulators in ways that change what the policies
+learn: its caches also pass writebacks, clean-eviction notices, and
+instruction fetches to the policy, which cannot refuse an insertion. We
+replicate both policies in gem5 and test whether their reported behavior
+holds. Our contributions are as follows.
 
 \begin{itemize}
-\item We implement Hawkeye and Mockingjay in gem5, together with variants that
-always keep instruction lines, and we fix three gem5 problems that would
-otherwise corrupt their training (Section~\ref{sec:impl}).
-\item We validate both implementations against reference models, event by
-event (Section~\ref{sec:valid}).
-\item We compare both policies with five built-in gem5 policies on
-microbenchmarks and on six SPEC CPU2017 benchmarks with three LLC sizes
-(Section~\ref{sec:perf}).
-\item We use LLC traces to explain the results, i.e., how much room OPT leaves
-on each benchmark, why both policies lose on omnetpp, why Mockingjay loses on
-xalancbmk with a 4\,MB LLC, and what the lack of bypassing costs
+\item We implement Hawkeye and Mockingjay in gem5, with variants that keep
+instruction lines, and fix three gem5 problems that would corrupt their
+training (Section~\ref{sec:impl}).
+\item We check both against reference models event by event
+(Section~\ref{sec:valid}).
+\item We compare them with five policies built into gem5 on microbenchmarks
+and six SPEC CPU2017 benchmarks with three LLC sizes (Section~\ref{sec:perf}).
+\item Using LLC traces, we measure how much room OPT leaves and explain the
+losses on omnetpp and on xalancbmk (4\,MB) and the cost of not bypassing
 (Section~\ref{sec:analysis}).
 \end{itemize}
 
 %% ------------------------------------------------------------------
 \section{Background and Related Work}
 
-\emph{Heuristic policies.} DIP~\cite{dip} inserts most lines at the LRU position and
-uses set dueling, i.e., a few sets that each run a fixed policy, to choose the
-better insertion policy at run time. RRIP~\cite{rrip} predicts how soon each
-line will be re-referenced with a 2- or 3-bit counter per line. SRRIP inserts
-lines with a long predicted interval, BRRIP inserts most lines with a distant
-one, and DRRIP chooses between the two through set dueling. A previous CS 550
-project evaluated these policies in gem5, and we use them as baselines. They
-treat every incoming line alike, so they cannot tell a reused array from a
-stream that runs at the same time.
+\emph{Heuristic policies.} DIP~\cite{dip} inserts most lines at the LRU
+position and uses set dueling, in which a few sets each run a fixed policy, to
+pick the better insertion policy at run time. RRIP~\cite{rrip} keeps a 2- or
+3-bit counter per line that predicts how soon the line will be re-referenced.
+SRRIP inserts lines with a long predicted interval, BRRIP inserts most lines
+with a distant one, and DRRIP picks between the two by set dueling. These
+three and SHiP are built into gem5, and we use them unchanged as baselines.
+They treat every incoming line
+alike, so they cannot tell
+a reused array from a stream that runs at the same time.
 
-\emph{Reuse prediction.} SDBP~\cite{sdbp} uses a small sampler to learn, for
-each program counter (PC), whether a line is dead after that PC accesses it.
-SHiP~\cite{ship} learns for each PC signature whether its lines receive hits. Perceptron-based predictors combine the PC with other features such as
-address bits~\cite{perceptron}. These predictors learn from the behavior of a
-heuristic policy, e.g., whether a line hit under LRU, so they inherit its
-limits.
+\emph{Reuse prediction.} SDBP~\cite{sdbp} learns for each program counter
+(PC) whether a line is dead after that PC accesses it, SHiP~\cite{ship} learns
+whether a PC's lines receive hits, and perceptron-based predictors add features
+such as address bits~\cite{perceptron}. All of them learn from a heuristic
+policy, e.g., whether a line hit under LRU, and inherit its limits.
 
-\emph{Learning from Belady's algorithm.} Hawkeye~\cite{hawkeye} instead learns
-from OPT's decisions on past accesses, and its authors released a version of
-it for the 2nd Cache Replacement Championship (CRC2)~\cite{crc2}. Harmony~\cite{harmony} extends it to systems
-with prefetchers by learning from a variant of OPT that favors demand hits.
-Glider~\cite{glider} adds the recent history of PCs to Hawkeye's predictor.
-Mockingjay~\cite{mockingjay} replaces Hawkeye's binary prediction with a
-prediction of the reuse distance, and it evicts the line that it expects to be
-reused furthest in the future.
-
-\emph{Our work.} These policies were evaluated in trace-driven simulators. We
-replicate the two at the center of this line of work in gem5, where the LLC
-sees the full traffic of a cycle-level system.
+\emph{Learning from Belady's algorithm.} Hawkeye~\cite{hawkeye} learns from
+OPT's decisions instead, and its authors released a version for the 2nd Cache
+Replacement Championship (CRC2)~\cite{crc2}. Harmony~\cite{harmony} adapts it
+to prefetching, and Glider~\cite{glider} adds a history of recent PCs.
+Mockingjay~\cite{mockingjay} predicts a reuse distance instead of a binary
+label and evicts the line that it expects to be reused furthest in the future.
 
 %% ------------------------------------------------------------------
 \section{The Two Policies}
@@ -150,7 +137,7 @@ sees the full traffic of a cycle-level system.
 \draw[arr] (l2) -- node[lab, above] {miss, PC} (llc);
 \draw[arr] (llc) -- node[lab, above] {miss} (dram);
 % (b) Hawkeye
-\begin{scope}[yshift=-2.3cm]
+\begin{scope}[yshift=-2.1cm]
 \node[row] at (-0.05,1.0) {(b) Hawkeye};
 \node[box] (ha) at (\ca,0) {LLC access\\(address, PC)};
 \node[st] (og) at (\cb,0) {OPTgen + sampler\\(64 sampled sets)};
@@ -166,7 +153,7 @@ sees the full traffic of a cycle-level system.
   {detrain the PC of an evicted friendly line} (hp.south);
 \end{scope}
 % (c) Mockingjay
-\begin{scope}[yshift=-4.85cm]
+\begin{scope}[yshift=-4.35cm]
 \node[row] at (-0.05,1.0) {(c) Mockingjay};
 \node[box] (ma) at (\ca,0) {LLC access\\(address, PC, hit)};
 \node[st] (sc) at (\cb,0) {Sampled cache\\(32 sampled sets)};
@@ -193,138 +180,140 @@ cannot bypass, so our version inserts the line as the next victim
 
 \subsection{Hawkeye}
 
-Fig.~\ref{fig:arch}(b) shows Hawkeye. \textbf{OPTgen} reconstructs OPT's
-decisions on a sample of 64 sets. When a line is accessed again, OPTgen checks
-whether OPT could have kept the line since its previous access without
-exceeding the cache capacity at any point in between. A \textbf{sampler}
-remembers the PC that last accessed each line of these sets. The
-\textbf{predictor} keeps a 5-bit counter for each hashed PC. It counts up when
+Hawkeye (Fig.~\ref{fig:arch}(b)) adds three structures. \emph{OPTgen}
+reconstructs OPT's decisions on 64 sampled sets: when a line is accessed again,
+it checks whether OPT could have kept the line since its previous access
+without exceeding the cache capacity at any point in between. The
+\emph{sampler} remembers the PC that last accessed each line of these sets. The
+\emph{predictor} keeps a 5-bit counter for each hashed PC, which counts up when
 OPT would have hit and down when OPT would have missed. A line whose PC counter
 is in the upper half is \emph{cache-friendly} and is inserted with a 3-bit
 re-reference prediction value (RRPV) of 0. Otherwise it is
 \emph{cache-averse} and is inserted with RRPV 7. Hawkeye evicts an averse line
-first. If there is none, it evicts the oldest friendly line and, if the line is
-in a sampled set, lowers the counter of the PC that brought it in.
-
-We use the parameters of the authors' later CRC2 version, e.g., 2K 5-bit
-counters instead of 8K 3-bit counters, and an OPTgen limit of 14 lines of a
-16-way set.
+first. If there is none, it evicts the oldest friendly line and, if that line
+is in a sampled set, decrements the counter of the PC that brought it in. We
+use the parameters of the authors' later CRC2 version, e.g., 2K 5-bit counters
+instead of 8K 3-bit counters and an OPTgen limit of 14 lines per 16-way set.
 
 \subsection{Mockingjay}
 
-Fig.~\ref{fig:arch}(c) shows Mockingjay. The \textbf{sampled cache} records
-recent accesses to 32 sampled sets. When a line is accessed again, it measures
-the reuse distance, i.e., the number of accesses to the set since the previous
-access. A line that is not reused within 127 accesses is treated as never
-reused. The \textbf{reuse distance predictor (RDP)} learns the typical reuse
-distance of the lines brought in by each signature, i.e., a hash of the PC and
-of whether the access hit. Each LLC line keeps a 5-bit \textbf{estimated time
-remaining (ETR)}. It starts at the predicted reuse distance divided by 8 and
-counts down once every 8 accesses to the set, so it becomes negative when the
-line is overdue. Mockingjay evicts the line with the largest $|$ETR$|$, which is
-either reused furthest in the future or most overdue. If the incoming line
-would be reused later than every line in the set, Mockingjay does not insert
-it. We use the paper's parameters.
+In Mockingjay (Fig.~\ref{fig:arch}(c)), a \emph{sampled cache} records recent
+accesses to 32 sampled sets and measures each reuse distance, i.e., the number
+of accesses to the set since the line's previous access. A line that is not
+reused within 127 accesses counts as never reused. The \emph{reuse distance
+predictor} (RDP) learns the typical reuse distance for each signature, a hash
+of the PC and of whether the access hit. Each LLC line keeps a 5-bit
+\emph{estimated time remaining} (ETR), which starts at the predicted distance
+divided by 8 and counts down once every 8 accesses to the set, so it turns
+negative when the line is overdue. Mockingjay evicts the line with the largest
+$|$ETR$|$, i.e., the line reused furthest in the future or the most overdue
+one, and it does not insert an incoming line that would be reused later than
+every line in the set. We use the paper's parameters.
 
-\emph{Storage.} For a 2\,MB LLC, the added structures of our Hawkeye take
-30.0\,KB (28\,KB in the paper, because the CRC2 code records every access in
-OPTgen), and those of Mockingjay take 31.91\,KB, the same as the paper.
+\emph{Storage.} For a 2\,MB LLC, our Hawkeye adds 30.0\,KB of state (28\,KB in
+the paper, whose OPTgen keeps one occupancy entry per four accesses instead of
+one per access), and Mockingjay adds 31.91\,KB, as in the paper.
 
 %% ------------------------------------------------------------------
 \section{Implementation in gem5}
 \label{sec:impl}
 
 \emph{What we reused and what we built.} The algorithms come from the two
-papers. The authors' code, i.e., the CRC2 version of Hawkeye and a public
-implementation of Mockingjay, is written for ChampSim, whose replacement
-interface differs from gem5's, so it cannot be compiled into gem5. We wrote
-both gem5 policies from the papers and consulted that code only for details
-that the papers leave open, such as initial counter values and how the
-parameters scale with the cache size. The baselines LRU, SRRIP, BRRIP, DRRIP,
-and SHiP are gem5's own implementations, which we use unmodified. Everything
-else is our own work, i.e., the two gem5 policies and the adaptations below,
-three gem5 fixes, the system configuration, the microbenchmarks, the
-reference models and the checker, and all experiments and analyses.
+papers. The authors' code (the CRC2 version of Hawkeye and a public
+implementation of Mockingjay) targets ChampSim, whose replacement interface
+differs from gem5's, so it cannot be compiled into gem5, and gem5 had no
+version of either policy. We wrote both gem5 policies from the papers and
+consulted that code only for details that the papers leave open, such as
+initial counter values and how parameters scale with the cache size. The
+baselines LRU, SRRIP, BRRIP, DRRIP, and SHiP are gem5's built-in classes, which
+we did not modify; they run on our patched gem5, so the software-prefetch fix
+below also gives SHiP the PCs it had missed. The rest is ours: the two gem5 policies and the
+adaptations below, three gem5 fixes, the system configuration, the
+microbenchmarks, the reference models and checker, and all experiments and
+analyses.
 
-A gem5 replacement policy keeps state for each line and implements four calls.
-\texttt{reset} is called when a line is filled, \texttt{touch} when it hits,
-\texttt{invalidate} when it is removed, and \texttt{getVictim} receives the
-lines of one set and returns the victim. The policy sees a whole set only in
-\texttt{getVictim}, and it cannot decline an insertion. Each policy is a new
-class of about 650 lines of C++ with a debug flag and statistics, and an
-install script adds it to an unmodified gem5 v23.0.0.1.
+A gem5 replacement policy keeps state for each line and implements
+\texttt{reset} (fill), \texttt{touch} (hit), \texttt{invalidate}, and
+\texttt{getVictim}, which receives the lines of one set and returns the
+victim. It sees a whole set only in \texttt{getVictim} and cannot decline an
+insertion. Each of our policies is a C++ class of about 650 lines with a debug
+flag and statistics, which an install script adds to an unmodified gem5
+v23.0.0.1.
 
-\emph{Hawkeye.} When Hawkeye inserts a friendly line, it ages the other lines in
-the set, but \texttt{reset} receives only the new line. gem5 always calls
-\texttt{getVictim} on the same set right before the fill, so Hawkeye remembers
-that set and ages it in \texttt{reset}. A statistic counts fills whose set does
-not match, and it stayed zero in every run. Writebacks from the L2 carry no PC.
-As in the CRC2 code, Hawkeye does not train on them, and a line filled by a
-writeback is inserted as cache-averse.
+\emph{Hawkeye.} Inserting a friendly line ages the other lines in the set, but
+\texttt{reset} receives only the new line. Since gem5 calls \texttt{getVictim}
+on the same set right before the fill, Hawkeye remembers that set and ages it
+in \texttt{reset}; a statistic counting fills to a different set stayed at zero
+in every run. L2 writebacks carry no PC, so, as in the CRC2 code, Hawkeye does
+not train on them and inserts their lines as cache-averse.
 
-\emph{Mockingjay.} gem5 cannot bypass a fill. However, a line that Mockingjay
-would bypass gets an ETR larger than every other line in the set, so inserting
-it normally makes it the next victim. This is an approximation, because the new
-line still evicts one line, and Section~\ref{sec:bypass} measures its cost.
-Also, the policy cannot age a whole set every 8 accesses. Each line instead
-records the set's aging count when its ETR is set, and the current ETR is
-computed when the line is compared. As in the ChampSim code, a line filled by a writeback gets
-ETR $-15$, which makes it the first candidate for eviction.
+\emph{Mockingjay.} gem5 cannot bypass a fill, but a line that Mockingjay would
+bypass has a larger ETR than every other line in the set, so inserting it
+makes it the next victim. It still evicts one line, and
+Section~\ref{sec:bypass} measures the cost. Since the policy cannot age a
+whole set every 8 accesses, each line records the set's aging count when its
+ETR is set, and the current ETR is computed when lines are compared. As in the
+ChampSim code, a line filled by a writeback gets ETR $-15$ and is evicted
+first.
 
 \emph{gem5 problems.} While validating Hawkeye, we found and fixed three gem5
-problems. First, the L2 notifies the LLC of every clean eviction, and gem5
-passes these notifications to the policy as if they were accesses. Hawkeye
-trained on 8.7 million of them in mcf, so both policies now ignore them.
-Second, gem5 dropped the PC when the L1 forwarded a software prefetch, so 28\%
-of omnetpp's LLC accesses had no PC. We now copy the PC to the forwarded
-request. Third, gem5's x86-64 \texttt{newfstatat} system call used the wrong
-file-status structure, so omnetpp and gcc failed to start.
+problems. First, gem5 passed the L2's clean-eviction notices to the LLC policy
+as if they were accesses. Hawkeye trained on 8.7 million of them in mcf, so
+both policies now ignore them. Second, gem5 dropped the PC when the L1
+forwarded a software prefetch, so 28\% of omnetpp's LLC accesses had no PC. We
+now copy the PC into the forwarded request. Third, gem5's x86-64
+\texttt{newfstatat} system call used the wrong file-status structure, so
+omnetpp and gcc failed to start.
 
 \emph{Instruction lines.} In gem5, the PC of an instruction fetch is the fetch
-address itself. Each instruction line thus has its own PC, and its prediction
-is trained only if the line itself falls in a sampled set. We therefore also test two
-variants that are not in the papers. HawkeyeI always inserts instruction lines
-as friendly. MockingjayI inserts them with ETR 0 and keeps them out of the
-sampled cache.
+address. Each instruction line thus has its own PC and is trained only if the
+line itself falls in a sampled set. We therefore also test two variants that
+are not in the papers. HawkeyeI inserts instruction lines as friendly, and
+MockingjayI inserts them with ETR 0 and keeps them out of the sampled cache.
 
 %% ------------------------------------------------------------------
 \section{Methodology}
 \label{sec:method}
 
-\emph{System.} We use gem5 in syscall-emulation mode with the x86 out-of-order
+\emph{System.} We run gem5 in syscall-emulation mode with the x86 out-of-order
 CPU model (O3CPU) and the cache hierarchy of Fig.~\ref{fig:arch}(a), which
 follows Table~2 of the Hawkeye paper. The LLC is mostly inclusive, and there is
-no hardware prefetcher. The baselines are gem5's LRU, SRRIP, BRRIP, DRRIP, and
-SHiP, unmodified. DRRIP uses 32 dueling sets for each of its two policies.
+no hardware prefetcher. DRRIP uses 32 dueling sets for each of its two
+policies.
 
 \emph{Workloads.} We use the speed versions of mcf, omnetpp, and xalancbmk from
-SPEC CPU2017~\cite{spec17}, and the rate versions of gcc, xz, and deepsjeng,
+SPEC CPU2017~\cite{spec17} and the rate versions of gcc, xz, and deepsjeng,
 because the speed versions of these three need 7 to 15\,GB of memory and our
 instance has 15\,GB. An atomic CPU skips the first one billion instructions,
-and the caches and the policy are still accessed during this step. The O3CPU
-then runs 50 million instructions of warmup and 200 million measured
-instructions, the same lengths as in the Hawkeye paper. We report demand LLC
-misses per kilo-instruction (MPKI), the fraction of LRU's misses that each
-policy removes, and the IPC speedup over LRU. All six benchmarks use a 2\,MB
-LLC. For mcf, xalancbmk, and omnetpp, where the policies differ most, we also
-use 1\,MB and 4\,MB.
+still accessing the caches and the policy. The O3CPU then runs 50 million
+instructions of warmup and 200 million measured instructions, the same lengths
+as in the Hawkeye paper. All six benchmarks use a 2\,MB LLC, and mcf,
+xalancbmk, and omnetpp, where the policies differ most, also use 1 and 4\,MB.
 
-\emph{Microbenchmarks.} \emph{fit} loops over a 1\,MB array, so it fits in the
-LLC. \emph{thrash} loops over a 3\,MB array, so each set cycles through 24 lines
-with 16 ways. \emph{mix} alternates a pass over a 1\,MB reused array with a
-24\,MB stream that is never reused. Each program prints a checksum, which must
-be the same under every policy.
+\emph{Metrics.} MPKI is the number of demand LLC misses $M$ per thousand
+measured instructions. \emph{Misses removed} is $1 - M/M_\text{LRU}$, and
+\emph{IPC speedup} is $\text{IPC}/\text{IPC}_\text{LRU} - 1$, so positive
+values are better than LRU. Differences between percentages are in percentage
+points. Sections~\ref{sec:valid} and~\ref{sec:perf} report gem5 statistics,
+and each analysis in Section~\ref{sec:analysis} names its source. Our
+repository holds the data and scripts behind every number~\cite{repo}.
 
-\emph{Offline trace analysis.} To explain the results, we log every LLC event
-of a SPEC run from the end of the fast-forward and replay it through Python
-models of LRU, Belady's OPT, and Mockingjay with and without bypassing. This is
-fair because the LLC demand stream hardly depends on the LLC policy, i.e., the
-number of LLC accesses differs by less than 0.3\% across policies. The models
-start with an empty cache at the end of the fast-forward, while gem5's caches
-and predictors are already warm. From the start of a program, the Mockingjay
-model and gem5 agree on every access. After the fast-forward, their miss counts
-differ by $-5.2\%$ to $+2.8\%$ (except on xalancbmk at 4\,MB, where the
-model's cache never fills), so we compare policies only within the models.
+\emph{Microbenchmarks.} We wrote three. With a 2\,MB LLC, \emph{fit} loops
+over a 1\,MB array,
+which fits in the LLC. \emph{thrash} loops over a 3\,MB array, so each set
+cycles through 24 lines with 16 ways. \emph{mix} alternates a pass over a
+1\,MB reused array with a 24\,MB stream that is never reused. Each program
+prints a checksum, which must be the same under every policy.
+
+\emph{Offline trace analysis.} We log every LLC event of a SPEC run from the
+end of the fast-forward and replay it through our Python models of LRU, OPT,
+and Mockingjay with and without bypassing. One stream can stand for all policies,
+since the number of LLC accesses differs by less than 0.3\% across policies.
+The models start with an empty cache, while gem5's caches and predictors are
+warm. After the fast-forward, their miss counts differ by $-5.2\%$ to
+$+2.8\%$, and the LRU model's and gem5's by $-3.4\%$ to $+0.3\%$ (except on
+xalancbmk at 4\,MB, where the model's cache never fills), so we compare
+policies only within the models.
 
 %% ------------------------------------------------------------------
 \section{Functional Validation}
@@ -332,9 +321,11 @@ model's cache never fills), so we compare policies only within the models.
 
 \begin{table}[t]
 \centering
-\caption{Event-by-event check of gem5 against the reference models. The
-microbenchmarks run 6 passes, and the SPEC runs execute 30 million
-instructions from the start. ``Victims'' counts evictions of valid lines.}
+\caption{Event-by-event check of gem5 against the reference models
+(microbenchmarks: 6 passes, 2\,MB LLC; SPEC: first 30 million instructions).
+Accesses: LLC demand accesses. Victims: evictions of valid lines, including
+those caused by writebacks. Mismatch: events where gem5 and the model
+disagree.}
 \label{tab:valid}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}llrrr@{}}
@@ -354,30 +345,30 @@ Mockingjay & fit, thrash, mix & 1,362,923 & 1,571,344 & 0 \\
 \end{tabular}
 \end{table}
 
-The debug flag of each policy logs every LLC event and decision. A Python
+The debug flag of each policy logs every LLC event and decision. Our Python
 reference model takes only the order of events and gem5's chosen ways from the
-log and computes everything else itself (Table~\ref{tab:valid}). For Hawkeye,
-it compares
-every OPTgen decision, predictor counter, prediction, RRPV, and victim,
-including the aging of other lines and the detraining of evicted friendly
-lines. For Mockingjay, it compares every ETR and victim. Victims include those
-caused by writebacks, and there is no mismatch in any run.
-Because gem5's victims depend on all earlier decisions, a single wrong counter
-or priority would soon show up as a wrong victim.
+log and computes everything else itself. It compares every OPTgen decision,
+counter, prediction, RRPV, and victim for Hawkeye, including the aging and
+detraining of other lines, and every ETR and victim for Mockingjay. No run has
+a mismatch (Table~\ref{tab:valid}). Since each victim depends on all earlier
+decisions, a single wrong counter or priority would soon show up as a wrong
+victim.
 
-A check that never fails could also be too weak, so we introduced two errors
-into the Hawkeye model and replayed the thrash log. Breaking ties among
-friendly lines in favor of the first way instead of the last caused 101 victim
-mismatches. Removing the detraining caused 32,760 counter mismatches and 34,717
-RRPV mismatches. We also replayed the Mockingjay logs through a version of the
-model that chooses its own victims instead of following gem5, and it hit and
-missed on exactly the same gcc and omnetpp accesses as gem5.
+A check that never fails could also be too weak, so we planted two errors in
+the Hawkeye model and replayed the thrash log. Breaking ties among friendly
+lines in favor of the first way instead of the last caused 101 victim
+mismatches, and removing the detraining caused 32,760 counter mismatches and
+34,717 RRPV mismatches. A version of the Mockingjay model that chooses its own
+victims instead of following gem5 also hit and missed on exactly the same gcc
+and omnetpp accesses as gem5.
 
 \begin{table}[t]
 \centering
-\caption{LLC miss rate (\%) on the microbenchmarks. fit has only compulsory
-misses under every policy (15.0\% with 6 passes, 5.0\% with 20). OPT comes from
-a model of the access stream without writebacks.}
+\caption{LLC miss rate (\%, misses per demand access) on the microbenchmarks
+with a 2\,MB LLC, from gem5. LRU to SHiP are built into gem5. Bold: lowest
+rate apart from OPT. fit has only
+compulsory misses under every policy (15.0\% with 6 passes, 5.0\% with 20).
+OPT comes from our model of the demand stream without writebacks.}
 \label{tab:micro}
 \setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{@{}lrrrr@{}}
@@ -398,17 +389,16 @@ OPT (model) & 42.9 & 36.5 & 87.3 & 88.4 \\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:micro} shows the microbenchmarks. All policies behave as their
-designs predict, and every checksum is identical across policies. In thrash, LRU and SRRIP miss on
-every access because they always evict the line that is needed next. BRRIP and
-Hawkeye keep part of the array, and with 20 passes they come within 4.5 points
-of OPT. In mix, Hawkeye separates the reused array from the stream and stays
-within 1 point of OPT. Mockingjay learns more slowly, because it decides that a
-line is never reused only after 127 accesses to its set, and in our model it
-starts to keep the reused array only in the fourth pass. Its gap to Hawkeye shrinks from 10.2 to 3.4 points on thrash and
-from 8.2 to 2.5 points on mix between 6 and 20 passes. The variants HawkeyeI
-and MockingjayI give the same results as Hawkeye and Mockingjay here, because
-few instruction lines reach the LLC.
+On the microbenchmarks (Table~\ref{tab:micro}), every policy behaves as its
+design predicts, and the checksums match across policies. In thrash, LRU and
+SRRIP miss on every access because they always evict the line that is needed
+next, while BRRIP and Hawkeye keep part of the array and, after 20 passes, come
+within 4.5 percentage points of OPT. In mix, Hawkeye separates the reused array
+from the stream and stays within 1 point of OPT. Mockingjay learns more slowly,
+because it marks a line as never reused only after 127 accesses to its set,
+and in our reference model it starts to keep the reused array only in the
+fourth pass. From 6 to 20 passes, its gap to Hawkeye shrinks from 10.2 to 3.4
+points on thrash and from 8.2 to 2.5 points on mix.
 
 %% ------------------------------------------------------------------
 \section{Performance on SPEC CPU2017}
@@ -417,76 +407,81 @@ few instruction lines reach the LLC.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig/spec_2mb.pdf}
-\caption{LLC misses removed and IPC speedup relative to LRU with a 2\,MB LLC. A
-negative value means more misses or a lower IPC than LRU. Benchmarks are sorted
-by their LRU MPKI. The hatched bars are the variants that always keep
-instruction lines.}
+\caption{LLC misses removed (top) and IPC speedup (bottom) relative to LRU
+with a 2\,MB LLC, from gem5. A negative value is worse than LRU. Benchmarks are
+sorted by their LRU MPKI, shown under each name. SRRIP to SHiP are built into
+gem5. Hawkeye, Mockingjay, and their variants that always keep instruction
+lines (hatched) are ours. Table~\ref{tab:sweep} lists exact values for
+Hawkeye, Mockingjay, their variants, and the best baseline.}
 \label{fig:spec}
 \end{figure*}
 
 \begin{table*}[t]
 \centering
-\caption{LLC misses removed (\%) / IPC speedup (\%) relative to LRU for three
-LLC sizes. ``Best baseline'' is the built-in policy (SRRIP, BRRIP, DRRIP, or
-SHiP) with the highest IPC.}
+\caption{LLC misses removed (\%) / IPC speedup (\%) relative to LRU, from gem5.
+A positive value is better than LRU. ``Best baseline'' is the built-in gem5
+policy (SRRIP, BRRIP, DRRIP, or SHiP) with the highest IPC. MPKI and IPC are those
+of LRU. Bold marks the largest miss reduction on each benchmark (omnetpp has
+none).}
 \label{tab:sweep}
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{@{}llrlllll@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrlllll@{}}
 \toprule
-& LLC & LRU MPKI & Best baseline & Hawkeye & HawkeyeI & Mockingjay & MockingjayI \\
+& LLC & MPKI & IPC & Best baseline & Hawkeye & HawkeyeI & Mockingjay & MockingjayI \\
 \midrule
-mcf & 1\,MB & 32.08 & SHiP $+$7.8 / $+$1.2 & $+$6.3 / $+$1.6 & $+$6.3 / $+$1.6 & $+$8.3 / $+$1.0 & $+$8.3 / $+$1.0 \\
- & 2\,MB & 25.98 & SRRIP $+$1.0 / 0.0 & $+$6.3 / $+$1.4 & $+$6.3 / $+$1.4 & $+$11.6 / $+$4.0 & $+$11.6 / $+$4.0 \\
- & 4\,MB & 22.27 & SRRIP $+$2.7 / $+$1.5 & $+$10.8 / $+$7.6 & $+$10.8 / $+$7.6 & \textbf{$+$19.2 / $+$14.4} & \textbf{$+$19.2 / $+$14.4} \\
+mcf & 1\,MB & 32.08 & 0.710 & SHiP $+$7.8 / $+$1.2 & $+$6.3 / $+$1.6 & $+$6.3 / $+$1.6 & $+$8.3 / $+$1.0 & $+$8.3 / $+$1.0 \\
+ & 2\,MB & 25.98 & 0.784 & SRRIP $+$1.0 / 0.0 & $+$6.3 / $+$1.4 & $+$6.3 / $+$1.4 & $+$11.6 / $+$4.0 & $+$11.6 / $+$4.0 \\
+ & 4\,MB & 22.27 & 0.841 & SRRIP $+$2.7 / $+$1.5 & $+$10.8 / $+$7.6 & $+$10.8 / $+$7.6 & \textbf{$+$19.2 / $+$14.4} & \textbf{$+$19.2 / $+$14.4} \\
 \midrule
-xalancbmk & 1\,MB & 4.74 & BRRIP \textbf{$+$52.8 / $+$21.3} & $+$19.5 / $+$6.1 & $+$22.6 / $+$7.5 & $+$45.6 / $+$17.2 & $+$46.6 / $+$18.0 \\
- & 2\,MB & 0.52 & BRRIP $+$37.4 / $+$2.3 & $+$11.5 / $+$0.6 & $+$16.5 / $+$0.9 & $+$28.7 / $+$1.7 & $+$29.6 / $+$1.8 \\
- & 4\,MB & 0.15 & DRRIP $+$2.2 / 0.0 & $+$1.3 / 0.0 & $+$4.5 / $+$0.1 & $-$30.0 / $-$0.5 & $-$29.8 / $-$0.5 \\
+xalancbmk & 1\,MB & 4.74 & 0.912 & BRRIP \textbf{$+$52.8 / $+$21.3} & $+$19.5 / $+$6.1 & $+$22.6 / $+$7.5 & $+$45.6 / $+$17.2 & $+$46.6 / $+$18.0 \\
+ & 2\,MB & 0.52 & 1.325 & BRRIP $+$37.4 / $+$2.3 & $+$11.5 / $+$0.6 & $+$16.5 / $+$0.9 & $+$28.7 / $+$1.7 & $+$29.6 / $+$1.8 \\
+ & 4\,MB & 0.15 & 1.382 & DRRIP $+$2.2 / 0.0 & $+$1.3 / 0.0 & $+$4.5 / $+$0.1 & $-$30.0 / $-$0.5 & $-$29.8 / $-$0.5 \\
 \midrule
-omnetpp & 1\,MB & 0.96 & SHiP $-$15.5 / 0.0 & $-$12.8 / $-$1.2 & $-$4.1 / $-$0.5 & $-$17.3 / $-$1.4 & $-$8.1 / $-$0.6 \\
- & 2\,MB & 0.69 & SHiP $-$3.0 / 0.0 & $-$20.4 / $-$1.4 & $-$11.6 / $-$0.9 & $-$9.2 / $-$0.8 & $-$5.7 / $-$0.6 \\
- & 4\,MB & 0.68 & SHiP $-$0.2 / $-$0.3 & $-$9.9 / $-$1.1 & $-$5.6 / $-$0.9 & $-$1.8 / $-$1.0 & $-$1.7 / $-$1.0 \\
+omnetpp & 1\,MB & 0.96 & 1.151 & SHiP $-$15.5 / 0.0 & $-$12.8 / $-$1.2 & $-$4.1 / $-$0.5 & $-$17.3 / $-$1.4 & $-$8.1 / $-$0.6 \\
+ & 2\,MB & 0.69 & 1.180 & SHiP $-$3.0 / 0.0 & $-$20.4 / $-$1.4 & $-$11.6 / $-$0.9 & $-$9.2 / $-$0.8 & $-$5.7 / $-$0.6 \\
+ & 4\,MB & 0.68 & 1.177 & SHiP $-$0.2 / $-$0.3 & $-$9.9 / $-$1.1 & $-$5.6 / $-$0.9 & $-$1.8 / $-$1.0 & $-$1.7 / $-$1.0 \\
+\midrule
+gcc & 2\,MB & 0.55 & 1.419 & SRRIP $+$0.5 / 0.0 & $-$6.2 / $-$0.3 & \textbf{$+$3.1 / $+$0.3} & $-$1.7 / $-$0.1 & $+$2.3 / $+$0.2 \\
+xz & 2\,MB & 0.35 & 1.275 & SHiP $+$0.8 / $+$0.1 & \textbf{$+$5.5 / $+$0.3} & \textbf{$+$5.5 / $+$0.3} & $+$2.4 / $+$0.1 & $+$2.5 / $+$0.1 \\
+deepsjeng & 2\,MB & 0.26 & 1.513 & SHiP $+$0.2 / 0.0 & \textbf{$+$0.8 / 0.0} & $+$0.6 / 0.0 & $-$0.7 / $-$0.1 & $-$0.6 / 0.0 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-Fig.~\ref{fig:spec} compares all policies with a 2\,MB LLC, and
-Table~\ref{tab:sweep} adds the 1\,MB and 4\,MB LLCs for the three benchmarks
-where the policies differ most.
+\emph{mcf.} With a 2\,MB LLC, mcf has 38 times the MPKI of any other
+benchmark and is the only one above 1 MPKI, the Mockingjay paper's criterion
+for memory-sensitive applications. With 2 and 4\,MB LLCs, both policies beat
+every built-in policy, and Mockingjay beats Hawkeye, as in both papers
+(Fig.~\ref{fig:spec}, Table~\ref{tab:sweep}). At 2\,MB, Mockingjay removes
+11.6\% of LRU's misses and improves IPC by 4.0\%, against 6.3\% and 1.4\% for
+Hawkeye and at most 0.1\% IPC for any built-in policy. At 4\,MB, Mockingjay
+removes 19.2\% and improves IPC by 14.4\%. At 1\,MB, SHiP removes more misses
+than Hawkeye (7.8\% against 6.3\%) and gains more IPC than Mockingjay (1.2\%
+against 1.0\%).
 
-\emph{mcf.} mcf has 38 times the MPKI of any other benchmark at 2\,MB. It is
-also the only one with an MPKI above 1, the criterion that the Mockingjay paper
-uses to select memory-sensitive applications. Here both policies clearly beat every built-in policy,
-and Mockingjay beats Hawkeye. At 2\,MB, Mockingjay removes 11.6\% of the misses
-and improves IPC by 4.0\%, while Hawkeye removes 6.3\% and improves IPC by
-1.4\%. No built-in policy improves IPC by more than 0.1\%. The advantage of both
-policies grows with the LLC, and at 4\,MB Mockingjay removes 19.2\% of the
-misses and improves IPC by 14.4\%. The ordering of Mockingjay, Hawkeye, and
-SHiP matches both papers.
+\emph{xalancbmk.} The working set of xalancbmk lies between 1 and 4\,MB. At 1
+and 2\,MB, Mockingjay removes far more misses than Hawkeye (28.7\% against
+11.5\% at 2\,MB), mostly on data lines. BRRIP removes even more (37.4\%), as it
+does on thrash, which suggests that xalancbmk repeatedly reuses somewhat more
+data than the LLC holds. At 4\,MB, Mockingjay has 30\% more misses than LRU,
+but the MPKI rises only from 0.15 to 0.20 and IPC drops by 0.5\%
+(Section~\ref{sec:xalanc}).
 
-\emph{xalancbmk.} The working set of xalancbmk lies between 1 and 4\,MB.
-Mockingjay removes far more misses than Hawkeye at 1 and 2\,MB, e.g., 28.7\%
-against 11.5\% at 2\,MB, and most of the difference comes from data lines. However, BRRIP removes even more (37.4\%). At 4\,MB, Mockingjay has 30\%
-more misses than LRU, but the MPKI rises only from 0.15 to 0.20 and IPC drops
-by 0.5\%. Section~\ref{sec:xalanc} explains this loss.
+\emph{omnetpp, gcc, xz, and deepsjeng.} With a 2\,MB LLC, no policy changes the
+IPC of these benchmarks by more than 1.5\%. They have fewer than one LLC miss
+per thousand instructions, so even 20\% more misses costs little time. On
+omnetpp, every policy has more misses than LRU at every LLC size, and at
+2\,MB, BRRIP and Hawkeye lose the most (39.2\% and 20.4\% more misses). On
+all four benchmarks, 95--99\% of LRU's misses are first uses of a line, which no policy can avoid, so there is little to gain and much to lose
+(Section~\ref{sec:room}).
 
-\emph{omnetpp, gcc, xz, and deepsjeng.} On these benchmarks, no policy changes
-IPC by more than 1.5\%. On omnetpp, every policy has more misses than LRU at
-every size. At 2\,MB, BRRIP and Hawkeye lose the most (39.2\% and 20.4\%).
-Section~\ref{sec:analysis} shows why there is
-little to gain on these benchmarks and why the original policies lose.
-
-\emph{Comparison with the papers.} Our gains are smaller than the reported
-ones, i.e., 8.4\% for Hawkeye on memory-intensive SPEC CPU2006 and 5.7\% for
-Mockingjay on applications with an MPKI above 1. We see three reasons. First,
-both papers average over memory-intensive benchmarks, while five of our six
-benchmarks have an MPKI below 1 with a 2\,MB LLC and leave OPT little room
-(Section~\ref{sec:room}). Second, our measured region follows a fixed
-fast-forward instead of a SimPoint, and on omnetpp it falls in the program's
-setup phase (Section~\ref{sec:omnetpp}). Third, gem5 sends instruction fetches
-and writebacks through the same LLC, and both affect what the policies learn.
-On mcf, the one benchmark that meets the Mockingjay paper's criterion, the
-papers' ordering holds.
+\emph{Comparison with the papers.} Our IPC gains are smaller than the papers'
+8.4\% (Hawkeye) and 5.7\% (Mockingjay), for three reasons. Both papers average
+over memory-intensive benchmarks, while on four of our six benchmarks even OPT
+removes less than 5\% of LRU's misses. Our measured region follows a fixed
+fast-forward instead of a SimPoint and, on omnetpp, falls in the setup phase
+(Section~\ref{sec:room}). Finally, gem5 sends instruction fetches and
+writebacks through the same LLC, which affects what the policies learn.
 
 %% ------------------------------------------------------------------
 \section{Analysis}
@@ -495,36 +490,85 @@ papers' ordering holds.
 \subsection{How much room does OPT leave?}
 \label{sec:room}
 
-Replaying the LLC traces through LRU and OPT from the same empty cache shows
-how many misses any policy could remove. OPT has 27--29\% fewer misses than LRU
-on mcf at all three sizes and 55\% fewer on xalancbmk at 2\,MB. On the other
-benchmarks, the gap is small, i.e., 4.8\% on xz, 2.8\% on gcc, 0.9\% on
-omnetpp, and 0.2\% on deepsjeng. On omnetpp, 136,232 of the 136,233 misses of
-OPT are first accesses to a line since the fast-forward, so the misses come
-from new data rather than from evictions. A policy that deviates from LRU on
-these benchmarks therefore has much more to lose than to gain, which explains
-why even SHiP and DRRIP lose on omnetpp.
+\begin{table}[t]
+\centering
+\caption{LRU and OPT in the offline model, replayed from an empty cache at the
+end of the fast-forward (demand misses in the measured region, in thousands).
+Lines: distinct lines in the trace over lines in the LLC. First uses: share of
+LRU's misses that go to a line not seen earlier in the trace. xalancbmk at
+4\,MB is omitted because the model's cache never fills.}
+\label{tab:room}
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+& & & LRU & First & OPT & Removed \\
+& LLC & Lines & misses & uses & misses & by OPT \\
+\midrule
+mcf & 1\,MB & 21.1$\times$ & 6,200.1 & 0.03\% & 4,413.0 & 28.8\% \\
+& 2\,MB & 10.6$\times$ & 5,159.5 & 0.03\% & 3,751.1 & 27.3\% \\
+& 4\,MB & 5.3$\times$ & 4,450.2 & 0.04\% & 3,194.0 & 28.2\% \\
+xalancbmk & 2\,MB & 2.1$\times$ & 101.9 & 32.4\% & 46.0 & 54.9\% \\
+xz & 2\,MB & 2.7$\times$ & 70.0 & 94.6\% & 66.6 & 4.8\% \\
+gcc & 2\,MB & 4.2$\times$ & 110.4 & 96.9\% & 107.3 & 2.8\% \\
+omnetpp & 2\,MB & 5.4$\times$ & 137.4 & 99.1\% & 136.2 & 0.9\% \\
+deepsjeng & 2\,MB & 2.1$\times$ & 52.2 & 99.2\% & 52.1 & 0.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We call an access to a line that has not appeared earlier in the trace a
+\emph{first use}. A first use misses under every policy, so the share of first
+uses among LRU's misses bounds what any policy can gain
+(Table~\ref{tab:room}). On mcf and on xalancbmk at 2\,MB, most of LRU's misses
+go to lines used before, and OPT removes 27--55\% of LRU's misses. On xz, gcc, omnetpp,
+and deepsjeng, 95--99\% of LRU's misses are first uses, and OPT removes at
+most 4.8\%.
+
+omnetpp is the extreme case. Its trace touches 5.4 times as many lines as the
+2\,MB LLC holds, so its data does not fit in the cache, yet the program rarely
+returns to a line after LRU has evicted it. Of the 1.11 million measured
+accesses to lines seen earlier in the trace, LRU misses only 1,209, and OPT
+avoids 1,208 of these. The most likely reason is that after one billion
+instructions omnetpp is still building its simulation network. The functions
+that access the LLC most are \texttt{memcpy}, \texttt{malloc}, the traversal
+of the network description (\texttt{NEDElement}), and \texttt{PatternMatcher},
+and the network builder \texttt{cNEDNetworkBuilder} also appears in the trace.
+Building the network allocates and fills one object after another, and the
+lines of each new object are used while it is set up and rarely afterwards.
+The empty starting cache does not explain the result, because gem5's LRU,
+which starts warm, has almost the same number of misses (137,403 against
+137,441).
+
+Two consequences follow. In this region, a policy has at most 1,209 misses to
+remove (0.9\% of LRU's) and about 1.1 million LRU hits that it can turn into
+misses by evicting a line earlier than LRU does. This is why every policy,
+including SHiP and DRRIP, loses on omnetpp (Table~\ref{tab:sweep}). Also, our
+omnetpp results cover only the setup phase, while the papers' SimPoint regions represent the
+whole run, so we cannot tell whether the policies would gain in omnetpp's
+event-processing phase.
 
 \subsection{Instruction lines}
+\label{sec:inst}
 
 Because each instruction line has its own PC (Section~\ref{sec:impl}), most
-instruction lines are never trained, and those that are trained can be
-predicted wrongly. On omnetpp at 2\,MB, Hawkeye predicts
-13\% of the instruction fetches as cache-averse although OPT keeps them, and
-its LLC instruction misses rise from 662 under LRU to 11,113. Mockingjay
-suffers less, with 4,271 instruction misses. HawkeyeI brings instruction misses
-to the level of LRU or below on every benchmark, and MockingjayI does nearly
-the same. As a result, gcc turns from a 6.2\% loss into a 3.1\% gain for
-Hawkeye, and the loss on omnetpp drops from 20.4\% to 11.6\%. These results
-suggest that a PC-based policy needs separate handling for instruction lines.
+instruction lines are never trained, and trained ones can be predicted
+wrongly. On omnetpp at 2\,MB, Hawkeye predicts 13\% of the instruction fetches
+as cache-averse although OPT keeps them, and gem5 counts 11,113 LLC
+instruction misses under Hawkeye, against 662 under LRU and 4,271 under
+Mockingjay. HawkeyeI brings instruction misses to LRU's level or below on every
+benchmark, and MockingjayI nearly does. On gcc, Hawkeye thus goes from 6.2\%
+more misses than LRU to 3.1\% fewer, and on omnetpp its extra misses drop from
+20.4\% to 11.6\% (Table~\ref{tab:sweep}). These results suggest that a
+PC-based policy needs separate handling for instruction lines.
 
 \subsection{omnetpp: untrained PCs}
 \label{sec:omnetpp}
 
 \begin{table}[t]
 \centering
-\caption{Hawkeye's misses on omnetpp (2\,MB) that LRU does not have, by what
-Hawkeye last did with the line.}
+\caption{LLC demand accesses on omnetpp (2\,MB LLC, measured region) that miss
+under gem5's Hawkeye but hit when the LRU model replays the same trace, and
+the reverse, by what Hawkeye last did with the line.}
 \label{tab:omnetpp}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrr@{}}
@@ -540,68 +584,62 @@ LRU misses, Hawkeye hits & 316 & 123 \\
 \end{tabular}
 \end{table}
 
-To find the remaining loss on omnetpp, we traced Hawkeye at 2\,MB and looked at
-every access that misses under Hawkeye but hits under LRU
-(Table~\ref{tab:omnetpp}). Most of these lines were predicted cache-averse at
-their previous access although OPT would have kept them, and most were reused
-within 16 accesses to their set. Among the
-lines predicted averse, 55\% of the data lines and 95\% of the instruction
-lines had been brought in by a PC that never touched one of the 64 sampled
-sets during the trace, so Hawkeye never trained on it. For example, \texttt{PatternMatcher::matches} accesses
-only 24 lines in the trace, about 130 times each, and none of them lies in a
-sampled set. Its counter stays at 3 throughout, below the threshold of 16, so
-each access is predicted averse, while OPT keeps 99\% of them. Sampling 64 of
-2048 sets works well for PCs that touch many lines, but a PC that touches a few
-hot lines may never be sampled.
+To locate Hawkeye's extra misses on omnetpp, we traced gem5's Hawkeye at
+2\,MB, replayed the trace through the LRU model, and examined every access that
+misses under Hawkeye but hits under LRU (Table~\ref{tab:omnetpp}). Most of
+these lines had been predicted cache-averse although OPT would have kept them,
+and most were reused within 16 accesses to their set (86\% of the data lines
+and 93\% of the instruction lines). Of the lines predicted averse, 55\% of the
+data lines and 95\% of the instruction lines came from a PC that never touched
+one of the 64 sampled sets, so Hawkeye never trained on it. For example,
+\texttt{PatternMatcher::matches} accesses only 24 lines, about 130 times each,
+none of them in a sampled set. Its counter stays at 3, below the threshold of
+16, so every access is predicted averse, while OPT keeps 99\% of them. A PC
+that touches only a few hot lines may thus never be sampled.
 
-The other two causes are smaller. PCs in shared library code such as
-\texttt{memcpy} and \texttt{malloc} bring in lines with mixed reuse, which a
-per-PC prediction cannot separate. Also, 14\% of the lost data lines had been
-evicted from the LLC while the L2 still held them, and the L2's later writeback
-inserted them as cache-averse. LRU instead places a writeback at the most
-recently used position. Mockingjay loses for a similar reason. 90\% of its
-extra misses at 2\,MB are lines that it had evicted as never reused (ETR 15),
-yet 82\% of the lost lines were used again within 16 accesses to their set.
-
-The trace also shows that our measured region of omnetpp is not
-representative of the whole program. Most LLC accesses come from
-\texttt{memcpy}, \texttt{malloc}, the traversal of the network description, and
-\texttt{PatternMatcher}, which suggests that omnetpp is still building its
-simulation network after one billion instructions.
+Two smaller causes remain. PCs in shared code such as \texttt{memcpy} and
+\texttt{malloc} bring in lines with mixed reuse, which a per-PC prediction
+cannot separate. Also, 14\% of the lost data lines had been evicted while the
+L2 still held them, and the L2's later writeback inserted them as
+cache-averse, whereas LRU places a writeback at the most recently used
+position. Mockingjay loses in a similar way. In gem5's eviction log, 90\% of
+its extra misses at 2\,MB are lines that it had evicted as never reused
+(ETR 15), yet 82\% of the lost lines were used again within 16 accesses to
+their set.
 
 \subsection{xalancbmk: reuse beyond Mockingjay's horizon}
 \label{sec:xalanc}
 
-At 4\,MB, Mockingjay has 6,833 misses on xalancbmk that LRU does not have. Using
-gem5's own eviction log, we found that 83\% of these lines were evicted with
-ETR $-15$, i.e., as far overdue as the ETR can express, and that 87\% of them had
-not been used for at least 128 accesses to their set. Mockingjay tracks reuse
-distances only up to 127 accesses to a set. Beyond this horizon, every
-overdue line has ETR $-15$, and lines with the same $|$ETR$|$ are chosen by
-their position in the set rather than by their age. LRU still evicts the
-oldest line. During the trace, xalancbmk touches only 4\% more lines than a
-4\,MB LLC holds, so LRU keeps almost every line that will be used again, even
-after a long gap. With a 2\,MB LLC, LRU also misses most reuses that long, so
-they do not count against Mockingjay. Only 43\% of the lines that Mockingjay
-loses at 2\,MB lie beyond the horizon, and it removes 28.7\% of LRU's misses.
-The horizon of 8 times the associativity therefore limits Mockingjay when the
-LLC is large enough to keep lines across longer reuses.
+At 4\,MB, Mockingjay has 6,833 misses on xalancbmk that LRU does not have. In
+gem5's eviction log, 83\% of these lines were evicted with ETR $-15$, the most
+overdue value the ETR can express, and 87\% had not been used for at least 128
+accesses to their set. Mockingjay tracks reuse distances only up to 127
+accesses, so beyond this horizon every overdue line has ETR $-15$, and it picks
+among them by position in the set rather than by age. LRU still evicts the
+oldest line, and since xalancbmk touches only 4\% more lines than a 4\,MB LLC
+holds, it keeps almost every line that will be used again. With a 2\,MB LLC,
+LRU also misses most reuses that long, so only 43\% of the lines that
+Mockingjay loses lie beyond the horizon, and Mockingjay removes 28.7\% of LRU's
+misses. The horizon thus limits Mockingjay only once the LLC is large enough to
+keep lines across longer reuses.
 
 \subsection{The cost of not bypassing}
 \label{sec:bypass}
 
 \begin{table}[t]
 \centering
-\caption{Mockingjay with and without bypassing in the offline model, and the
-estimated effect on gem5's results, i.e., the misses removed relative to
-LRU by gem5's version and by the original design with bypassing.}
+\caption{Mockingjay with and without bypassing in the offline model. Bypassed
+fills: share of the misses that the original design would not insert. Misses
+saved: misses that bypassing avoids. Misses removed relative to LRU: measured
+in gem5, and estimated for the original design by scaling gem5's misses by the
+misses saved.}
 \label{tab:bypass}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 & & Bypassed & Misses & \multicolumn{2}{c}{Misses removed} \\
 \cmidrule(l){5-6}
-& LLC & fills & saved & gem5 & bypass \\
+& LLC & fills & saved & gem5 & bypass (est.) \\
 \midrule
 mcf & 1\,MB & 68\% & 1.2\% & 8.3\% & 9.4\% \\
 & 2\,MB & 82\% & 0.9\% & 11.6\% & 12.4\% \\
@@ -612,49 +650,45 @@ omnetpp & 2\,MB & 3\% & $-$1.1\% & $-$9.2\% & $-$10.3\% \\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:bypass} replays each Mockingjay trace through the model with
-and without bypassing. ``Bypassed fills'' is the fraction of the misses that the
-original design does not insert, and ``misses saved'' is the reduction in
-misses from bypassing them. We scale gem5's miss count by this reduction to
-estimate the original design in gem5. Bypassing helps clearly only on mcf with
-a 4\,MB LLC, where it would raise the misses removed from 19.2\% to about
-23\%. Elsewhere the difference is at most 1.9\%, and it is below 0.1\% on gcc,
-xz, and deepsjeng. On omnetpp, bypassing even adds misses, because a wrongly
-bypassed line gets no chance to hit. The cost is small even when most fills
-would be bypassed, because such a line is inserted as the next victim and is
-usually evicted by the next fill to the set, so these lines rarely displace
-useful ones. Our approximation thus does not change any ranking.
+Bypassing clearly helps only on mcf with a 4\,MB LLC, where it would raise the
+misses removed from 19.2\% to about 23\% (Table~\ref{tab:bypass}). Elsewhere
+it changes the model's misses by at most 1.9\%, and by less than 0.1\% on gcc,
+xz, and deepsjeng. On omnetpp it adds misses, because a wrongly bypassed line
+gets no chance to hit. The cost stays small even when most fills would be
+bypassed, most likely because such a line enters as the next victim and is
+usually evicted by the next fill to its set. Our approximation changes no
+ranking.
 
 %% ------------------------------------------------------------------
 \section{Conclusion}
 
-We implemented Hawkeye and Mockingjay in gem5 and validated both against
-reference models on every decision. Along the way, we found that gem5 passes
-clean-eviction notices to replacement policies, drops the PC of forwarded
-software prefetches, and gives each instruction line its own PC, and that each
-of these affects the training of a PC-based policy. With these issues
-handled, the main result of the papers holds on the memory-intensive mcf. With
-2 and 4\,MB LLCs, Mockingjay removes close to twice as many misses as Hawkeye,
-and both beat every built-in policy. On benchmarks with a low MPKI, LRU is
-already close to OPT, so the policies gain little and can lose, as on omnetpp. Our traces point to two limits of the
-designs. Sampling a few sets leaves some hot PCs untrained, and Mockingjay
-cannot rank lines whose reuse lies beyond 8 times the associativity. Lifting
-these limits and adding prefetchers and multiple cores are natural next steps.
+We implemented Hawkeye and Mockingjay in gem5, fixed three gem5 problems that
+affect PC-based policies, and validated every decision against reference
+models. The papers' main result holds on the memory-intensive mcf: with 2 and
+4\,MB LLCs, Mockingjay removes close to twice as many of LRU's misses as
+Hawkeye, and both beat every built-in policy. On gcc, xz, omnetpp, and
+deepsjeng, 95--99\% of LRU's misses are first uses of a line, so even OPT
+removes less than 5\% of them, and the policies gain little or lose. On
+omnetpp, this is because our measured region falls in the network-setup phase,
+where each line is used only briefly. Our traces also show two limits of the
+designs: sampling a few sets leaves some hot PCs untrained, and Mockingjay
+cannot rank lines whose reuse lies beyond 8 times the associativity. Next steps
+are to measure omnetpp's event-processing phase, to lift these limits, and to
+add prefetchers and multiple cores.
 
 %% ------------------------------------------------------------------
 \section*{Division of Labor}
 
-\textbf{Vito Wang} implemented Hawkeye and its variants in gem5, found and fixed
-the clean-eviction and software-prefetch problems, wrote the Hawkeye reference
+Vito Wang implemented Hawkeye and its variants in gem5, found and fixed the
+clean-eviction and software-prefetch problems, wrote the Hawkeye reference
 model, validated both policies event by event, ran the offline trace analyses,
-and analyzed the SPEC CPU2017 results. \textbf{Endong Dai} set up the gem5
-system with the O3CPU, the LLC, and the fast-forward step, fixed the
-\texttt{newfstatat} problem, built the SPEC CPU2017 benchmarks, wrote the
-microbenchmarks, ran the baselines, implemented Mockingjay in gem5, and
-collected and plotted the statistics. \textbf{Xiaotian Tong} wrote the
-Mockingjay reference model, estimated the storage of both policies, computed
-the expected microbenchmark results, and mapped Mockingjay onto gem5's
-interface. All three wrote this report.
+and analyzed the SPEC CPU2017 results. Endong Dai set up the gem5 system with
+the O3CPU, the LLC, and the fast-forward step, fixed the \texttt{newfstatat}
+problem, built the SPEC CPU2017 benchmarks, wrote the microbenchmarks, ran the
+baselines, implemented Mockingjay in gem5, and collected and plotted the
+statistics. Xiaotian Tong wrote the Mockingjay reference model, estimated the
+storage of both policies, computed the expected microbenchmark results, and
+mapped Mockingjay onto gem5's interface. All three wrote this report.
 
 %% ------------------------------------------------------------------
 \begin{thebibliography}{99}
@@ -715,6 +749,10 @@ replacement problem,'' in \emph{Proc. MICRO}, 2019.
 \bibitem{spec17}
 Standard Performance Evaluation Corporation, ``SPEC CPU2017,''
 \url{https://www.spec.org/cpu2017/}.
+
+\bibitem{repo}
+Y.-H. Wang, E. Dai, and X. Tong, ``ECE552-Project,''
+\url{https://github.com/Yu-HsiangWang/ECE552-Project}.
 
 \end{thebibliography}
 

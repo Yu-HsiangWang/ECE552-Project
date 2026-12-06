@@ -27,7 +27,7 @@ plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "Deja
                      "axes.edgecolor": INK, "axes.linewidth": 0.6,
                      "xtick.color": INK, "ytick.color": INK,
                      "hatch.color": "white", "hatch.linewidth": 0.8})
-fig, axes = plt.subplots(2, 1, figsize=(7.0, 3.6), sharex=True)
+fig, axes = plt.subplots(2, 1, figsize=(7.0, 2.6), sharex=True)
 n = len(SERIES)
 w = 0.84 / n
 panels = [("miss_red_%", "LLC misses removed\nrelative to LRU (%)", (-42, 42), range(-40, 41, 20)),

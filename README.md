@@ -1,12 +1,15 @@
 # ECE552 課程專案：在 gem5 重現 Hawkeye 與 Mockingjay 快取替換策略
 
-## 目前狀態與交接（2026-12-03，接手先讀這節）
+## 目前狀態與交接（2026-12-05，接手先讀這節）
 
 - **時程**：期末簡報 12-04 上台；期末報告約 12-06 截止，不收遲交。
 - **實驗全部完成**，不需要再跑 EC2。最完整的結果與分析在 `results/07_final_runs.md`，所有 SPEC 數字在 `results/06_all_policies.csv`。
 - **期末報告**：`FinalReport/ECE552_Final_Report.tex`（PDF 同目錄）。
-  - IEEEtran conference、11pt、1 吋邊界，8 頁含參考文獻，已經滿頁，要加內容得先刪。
-  - 用 tectonic 編譯。Fig. 2 由 `FinalReport/fig/make_figs.py` 產生，需要 matplotlib。
+  - IEEEtran conference、11pt、1 吋邊界，8 頁含參考文獻，第 8 頁只剩約 6 行，要加內容得先刪。
+  - 用 tectonic 編譯（12-05 的 PDF 用 pdflatex 編，版面相同）。Fig. 2 由 `FinalReport/fig/make_figs.py` 產生（高 2.6 吋），需要 matplotlib。
+- **老師對期末簡報的意見**（12-05 已改進報告）：
+  - 數據要寫清楚、標註清楚：Methodology 有指標定義，每張表圖的 caption 寫明單位、來源（gem5 或離線模型）、哪些策略是 gem5 內建。
+  - 「omnetpp：LRU 已經接近 OPT」不能只講觀察，要給原因：見報告 VIII-A 與 Table IV（99% 的 LRU miss 是 first use；量測區落在建網路階段）。
 - **期末簡報**：10 頁，做在 claude.ai 的 Slides artifact 上，可從頁面匯出 .pptx。連結不放在這個公開 repo。
   - 原始檔在 `Presentation/deck/`，逐頁文字與英文講稿在 `Presentation/slides_outline.md`。
   - 老師要求上台不要太技術，要讓同學都聽得懂。
@@ -146,3 +149,9 @@
 - 11-18：期末報告初稿 `FinalReport/`（8 頁）。
 - 12-02：報告加上「What we reused and what we built」一段（老師要求分清開源碼與自己的工作），仍 8 頁。
 - 12-03：期末簡報（10 頁，非技術聽眾）原始檔與講稿放進 `Presentation/`。
+- 12-05：報告依老師的簡報意見與 status report 批註修改，仍 8 頁。
+  - VIII-A 重寫並加 Table IV（LRU、OPT、first use），解釋 omnetpp 為何沒有改善空間。
+  - Methodology 加指標定義與資料來源；Table III 補 gcc、xz、deepsjeng 與 LRU IPC；參考文獻加本 repo。
+  - Background、Implementation、Fig. 2、Table II／III 標明 baseline 是 gem5 內建、未修改。
+  - 修正三處說法：IPC 變化不超過 1.5% 只在 2 MB 成立；xalancbmk 的 MPKI 雖低於 1 但 OPT 仍可少 55%；mcf 1 MB 時 SHiP 勝過 Hawkeye 的 miss 減少與 Mockingjay 的 IPC。
+  - 文字精簡（依 blader/humanizer 的方法），Fig. 2 高度 3.6 → 2.6 吋、Fig. 1 列距縮小。
