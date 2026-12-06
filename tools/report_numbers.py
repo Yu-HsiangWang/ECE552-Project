@@ -8,10 +8,16 @@ Inputs (all in this repository):
   results/06_all_policies.csv      gem5 statistics of every SPEC run
   results/06_mockingjay_gem5.md    instruction / data LLC misses per policy
   results/07_logs/mockingjay_*.txt offline replay of the Mockingjay LLC traces
+  results/07_micro.csv             gem5 microbenchmark runs (6 and 20 passes)
+  tools/mockingjay_ref.py          OPT on the microbenchmark streams (about a minute)
+
+Differences and estimates are computed from unrounded values, as the report
+states, so they can differ by 0.1 from arithmetic on its rounded tables.
 """
 import csv
 import math
 import re
+import sys
 from collections import defaultdict
 
 LINE = 64  # bytes per cache line
@@ -87,3 +93,37 @@ for name in traces:
     t = open(f"results/07_logs/mockingjay_{name}.txt").read()
     n, pct = re.search(r"true bypass removes (-?\d+) misses \((-?[\d.]+)% of the no-bypass misses\)", t).groups()
     print(f"| {name} | {int(n):,} | {float(pct):.2f}% |")
+
+# --- estimate with bypassing (Table VI), from unrounded values --------------
+print("\n## 7. 有 bypass 時的估計（Table VI，用未四捨五入的值）\n")
+print("| 測項 | gem5 Mockingjay 相對 LRU | bypass 省下的 miss | 估計值 = 1 − (1 − 前者)(1 − 後者) |")
+print("|---|---|---|---|")
+for llc, bench, name in [("1MB", "605.mcf_s", "mcf1MB"), ("2MB", "605.mcf_s", "mcf"), ("4MB", "605.mcf_s", "mcf4MB"),
+                         ("2MB", "623.xalancbmk_s", "xalancbmk"), ("2MB", "620.omnetpp_s", "omnetpp")]:
+    r = 1 - int(by[(llc, bench, "Mockingjay")]["llc_misses"]) / int(by[(llc, bench, "LRU")]["llc_misses"])
+    t = open(f"results/07_logs/mockingjay_{name}.txt").read()
+    s = float(re.search(r"true bypass removes -?\d+ misses \((-?[\d.]+)% of", t).group(1)) / 100
+    print(f"| {name} | {100 * r:+.3f}% | {100 * s:+.2f}% | {100 * (1 - (1 - r) * (1 - s)):+.3f}% |")
+
+# --- microbenchmarks (Section VI, Tables I and II) --------------------------
+print("\n## 8. 微基準（VI、Table I、Table II）\n")
+micro = {(r["passes"], r["pattern"], r["policy"]): r for r in csv.DictReader(open("results/07_micro.csv"))}
+rate = lambda n, pat, pol: float(micro[(n, pat, pol)]["miss_rate_%"])
+sys.path.insert(0, "tools")
+import mockingjay_ref as mref
+opt = {}
+for n in ("6", "20"):
+    for pat in ("thrash", "mix"):
+        st = mref.micro_stream(pat, int(n))
+        ss = [((a >> 6) & 2047, a >> 6) for a, _ in st]
+        opt[(n, pat)] = 100 * (1 - sum(mref.belady_hits(ss, 16)) / len(st))
+print("| 輪數 | 測項 | OPT（模型） | Hawkeye | Mockingjay | BRRIP | Mockingjay − Hawkeye | Hawkeye − OPT | BRRIP − OPT |")
+print("|---|---|---|---|---|---|---|---|---|")
+for n in ("6", "20"):
+    for pat in ("thrash", "mix"):
+        h, mj, b = rate(n, pat, "Hawkeye"), rate(n, pat, "Mockingjay"), rate(n, pat, "BRRIP")
+        o = opt[(n, pat)]
+        print(f"| {n} | {pat} | {o:.3f}% | {h:.3f}% | {mj:.3f}% | {b:.3f}% | {mj - h:.2f} | {h - o:.2f} | {b - o:.2f} |")
+acc = lambda pol: sum(int(micro[("6", pat, pol)]["llc_accesses"]) for pat in ("fit", "thrash", "mix"))
+print(f"\nTable I 的 6 輪 LLC demand 存取：Hawkeye 三個加總 {acc('Hawkeye'):,}，Mockingjay 三個加總 {acc('Mockingjay'):,}。")
+print("兩個策略是分開的 gem5 run，thrash 差 1 次、mix 差 8 次，fit 相同。")

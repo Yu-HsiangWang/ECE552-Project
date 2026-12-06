@@ -286,8 +286,7 @@ xalancbmk, and omnetpp, where the policies differ most, also use 1 and 4\,MB.
 \emph{Metrics.} MPKI is the number of demand LLC misses $M$ per thousand
 measured instructions. \emph{Misses removed} is $1 - M/M_\text{LRU}$, and
 \emph{IPC speedup} is $\text{IPC}/\text{IPC}_\text{LRU} - 1$, so positive
-values are better than LRU. Differences between percentages are in percentage
-points. Sections~\ref{sec:valid} and~\ref{sec:perf} report gem5 statistics, and
+values are better than LRU. Differences between percentages are in percentage points. Differences and estimates are computed from unrounded values, so they can differ by 0.1 from the same arithmetic on rounded table entries. Sections~\ref{sec:valid} and~\ref{sec:perf} report gem5 statistics, and
 each analysis in Section~\ref{sec:analysis} names its source. Our repository
 holds the scripts and results behind every number~\cite{repo}.
 
@@ -315,8 +314,7 @@ policies only within the models.
 \caption{Event-by-event check of gem5 against our reference models
 (microbenchmarks: 6 passes, 2\,MB LLC; SPEC: first 30 million instructions).
 Accesses: LLC demand accesses. Victims: evictions of valid lines, including
-those caused by writebacks. Mismatch: events where gem5 and the model
-disagree.}
+those caused by writebacks. Mismatch: events where gem5 and the model disagree. Each policy is a separate gem5 run, so the access counts differ slightly between policies (Section~\ref{sec:method}).}
 \label{tab:valid}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}llrrr@{}}
@@ -380,9 +378,8 @@ OPT (model) & 42.9 & 36.5 & 87.3 & 88.4 \\
 On the microbenchmarks (Table~\ref{tab:micro}), each program prints the same
 checksum under every policy. In thrash, LRU and SRRIP miss on every access because they always
 evict the line that is needed next, while BRRIP and Hawkeye keep part of the
-array and, after 20 passes, come within 4.5 percentage points of OPT. In mix,
-Hawkeye separates the reused array from the stream and stays within 1 point of
-OPT. Mockingjay learns more slowly, because it marks a line as never reused
+array and, after 20 passes, are 4.1 and 4.5 percentage points above OPT. In mix,
+Hawkeye separates the reused array from the stream and is 1.0 and 0.3 points above OPT after 6 and 20 passes. Mockingjay learns more slowly, because it marks a line as never reused
 only after 127 accesses to its set, and in our reference model it starts to
 keep the reused array only in the fourth pass. From 6 to 20 passes, its gap to
 Hawkeye shrinks from 10.2 to 3.4 points on thrash and from 8.2 to 2.5 points on
@@ -612,8 +609,7 @@ misses.
 \caption{Mockingjay with and without bypassing in the offline model. Bypassed
 fills: share of the misses that the original design would not insert. Misses
 saved: share of the no-bypass misses that bypassing avoids. Misses removed
-relative to LRU: measured in gem5, and estimated for the original design by scaling gem5's misses by the
-misses saved.}
+relative to LRU: measured in gem5, and estimated for the original design by scaling gem5's misses by the misses saved, using unrounded values.}
 \label{tab:bypass}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}llrrrr@{}}
