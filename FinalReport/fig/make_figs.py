@@ -27,11 +27,11 @@ plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral", "Deja
                      "axes.edgecolor": INK, "axes.linewidth": 0.6,
                      "xtick.color": INK, "ytick.color": INK,
                      "hatch.color": "white", "hatch.linewidth": 0.8})
-fig, axes = plt.subplots(2, 1, figsize=(7.0, 2.6), sharex=True)
+fig, axes = plt.subplots(2, 1, figsize=(7.0, 2.5), sharex=True)
 n = len(SERIES)
 w = 0.84 / n
-panels = [("miss_red_%", "LLC misses removed\nrelative to LRU (%)", (-42, 42), range(-40, 41, 20)),
-          ("speedup", "IPC speedup\nrelative to LRU (%)", (-7.5, 4.5), range(-6, 5, 2))]
+panels = [("miss_red_%", "Misses removed\nvs. LRU (%)", (-42, 42), range(-40, 41, 20)),
+          ("speedup", "IPC speedup\nvs. LRU (%)", (-7.5, 4.5), range(-6, 5, 2))]
 for ax, (key, label, ylim, yticks) in zip(axes, panels):
     for i, (p, c, h) in enumerate(SERIES):
         xs = [b + (i - (n - 1) / 2) * w for b in range(len(BENCH))]
@@ -40,7 +40,7 @@ for ax, (key, label, ylim, yticks) in zip(axes, panels):
             ys = [100 * (y - 1) for y in ys]
         ax.bar(xs, ys, width=w * 0.86, color=c, hatch=h, linewidth=0, zorder=3)
     ax.axhline(0, color=INK, linewidth=0.6, zorder=4)
-    ax.set_ylabel(label)
+    ax.set_ylabel(label, fontsize=7.8)
     ax.set_ylim(*ylim)
     ax.set_yticks(list(yticks))
     ax.grid(axis="y", color=GRID, linewidth=0.5, zorder=0)

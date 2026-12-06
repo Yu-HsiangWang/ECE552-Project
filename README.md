@@ -1,12 +1,12 @@
 # ECE552 課程專案：在 gem5 重現 Hawkeye 與 Mockingjay 快取替換策略
 
-## 目前狀態與交接（2026-12-05，接手先讀這節）
+## 目前狀態與交接（2026-12-06，接手先讀這節）
 
 - **時程**：期末簡報 12-04 上台；期末報告約 12-06 截止，不收遲交。
 - **實驗全部完成**，不需要再跑 EC2。最完整的結果與分析在 `results/07_final_runs.md`，所有 SPEC 數字在 `results/06_all_policies.csv`。
 - **期末報告**：`FinalReport/ECE552_Final_Report.tex`（PDF 同目錄）。
-  - IEEEtran conference、11pt、1 吋邊界，8 頁含參考文獻，第 8 頁只剩約 6 行，要加內容得先刪。
-  - 用 tectonic 編譯（12-05 的 PDF 用 pdflatex 編，版面相同）。Fig. 2 由 `FinalReport/fig/make_figs.py` 產生（高 2.6 吋），需要 matplotlib。
+  - IEEEtran conference、11pt、1 吋邊界，8 頁含參考文獻，第 8 頁只剩約 5 行，要加內容得先刪。
+  - 用 tectonic 編譯（12-05 的 PDF 用 pdflatex 編，版面相同）。Fig. 2 由 `FinalReport/fig/make_figs.py` 產生（高 2.5 吋），需要 matplotlib。
 - **老師對期末簡報的意見**（12-05 已改進報告）：
   - 數據要寫清楚、標註清楚：Methodology 有指標定義，每張表圖的 caption 寫明單位、來源（gem5 或離線模型）、哪些策略是 gem5 內建。
   - 「omnetpp：LRU 已經接近 OPT」不能只講觀察，要給原因：見報告 VIII-A 與 Table IV（99% 的 LRU miss 是 first use；量測區落在建網路階段）。
@@ -17,7 +17,8 @@
   - 寫清楚哪些來自開源碼或 gem5、哪些是我們做的。
   - LRU、SRRIP、BRRIP、DRRIP、SHiP 是 gem5 內建，我們沒有實作也沒有修改，只做設定。
   - 「能不能在 gem5 實作」不算研究問題。
-- **分工寫法**：Hawkeye、驗證、trace 分析歸 Vito；Mockingjay 的 gem5 實作照實寫 Endong；Xiaotian 負責 Mockingjay 參考模型與儲存成本。
+- **分工寫法**（12-06 定案）：Mockingjay 的 gem5 code 由 Endong 與 Xiaotian 合寫，Xiaotian 設計 gem5 上的實作方式並寫參考模型；Vito 負責 Hawkeye、Hawkeye 驗證、Mockingjay 的 SPEC 驗證、審查與重現、trace 分析。
+- **報告數字**：一律以 repo 為準，repo 沒有的不寫。推算出的數字由 `tools/report_numbers.py` 重算，結果在 `results/08_report_numbers.md`。
 - **規則**：
   - 先 fetch 再直接推 main。commit 只用 Yu-Hsiang Wang 的身分，不加 Co-Authored-By。
   - `local/` 與 `*.pem` 不進 git。
@@ -155,3 +156,8 @@
   - Background、Implementation、Fig. 2、Table II／III 標明 baseline 是 gem5 內建、未修改。
   - 修正三處說法：IPC 變化不超過 1.5% 只在 2 MB 成立；xalancbmk 的 MPKI 雖低於 1 但 OPT 仍可少 55%；mcf 1 MB 時 SHiP 勝過 Hawkeye 的 miss 減少與 Mockingjay 的 IPC。
   - 文字精簡（依 blader/humanizer 的方法），Fig. 2 高度 3.6 → 2.6 吋、Fig. 1 列距縮小。
+- 12-06：合併組員的修正並依 repo 核對全文，仍 8 頁。
+  - 採用組員的數據修正（存取差距 < 0.4%、mix 每輪 4 MB、xalancbmk 4 MB 的過期比例、bypass 排名只限 mcf 與 xalancbmk 等）與分工。
+  - 刪掉 repo 沒有的 OPT 極限值（1/3、8/9）；Hawkeye 的 writeback 寫明「不訓練」照 CRC2、「插入成 averse」是我們的做法。
+  - 開頭與 caption 標明哪些來自論文、哪些是 gem5 內建、哪些是我們做的；第 III 節改名 The Two Policies as Published。
+  - 新增 `tools/report_numbers.py` 與 `results/08_report_numbers.md`（幾何平均 IPC、82%、0.4% 等推算數字）。
