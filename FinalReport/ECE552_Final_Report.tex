@@ -28,14 +28,14 @@ in the future they will be reused. Their authors' code targets the ChampSim
 simulator, and gem5 includes neither policy. We implement both in gem5, fix
 three gem5 problems that would corrupt their training, check every logged
 decision against Python reference models, and compare them with five policies
-that gem5 already provides. On mcf, the most memory-intensive of our six SPEC
+built into gem5. On mcf, the most memory-intensive of our six SPEC
 CPU2017 benchmarks, Mockingjay removes 11.6\% (2\,MB LLC) and 19.2\% (4\,MB)
-of LRU's misses, close to twice Hawkeye's reductions, and improves IPC over
+of LRU's misses, nearly twice Hawkeye's reductions, and improves IPC over
 LRU by 4.0\% and 14.4\%. Both
 policies lose to LRU on omnetpp, whose measured region most likely falls in
 its network-setup phase: 99\% of LRU's misses there go to lines not accessed
 before, which no policy can avoid, so even OPT removes only 0.9\%. Bypassing, which gem5 lacks, would remove at
-most an estimated 4.7\% of our Mockingjay's misses.
+most an estimated 4.7\% of Mockingjay's misses.
 \end{abstract}
 
 %% ------------------------------------------------------------------
@@ -50,14 +50,14 @@ over more data than the cache holds and when data that is never reused evicts us
 Belady's algorithm~\cite{belady}, or OPT, evicts the line whose next use lies
 furthest in the future. It is optimal but needs future knowledge.
 Hawkeye~\cite{hawkeye} computes OPT's decisions on past accesses and learns which instructions bring in lines that OPT keeps. Its authors report
-an IPC gain over LRU of 8.4\% on memory-intensive SPEC CPU2006 benchmarks. Its
+8.4\% higher IPC than LRU on memory-intensive SPEC CPU2006 benchmarks. Its
 successor,
 Mockingjay~\cite{mockingjay}, predicts how far in the future each line will be
-reused, which lets it rank lines as OPT does. On a single core without
-prefetching, its authors report an IPC gain of 5.7\% over LRU, against 4.4\% for Hawkeye. Both
-were evaluated in trace-driven simulators built for the Cache Replacement
-Championships~\cite{crc2}. Their authors' code targets ChampSim, and
-gem5~\cite{gem5,gem5v20} includes neither policy.
+reused, so it can rank lines as OPT does. On a single core without
+prefetching, its authors report 5.7\% higher IPC than LRU, against 4.4\% for Hawkeye. Both
+were evaluated in trace-driven simulators of the Cache Replacement
+Championships~\cite{crc2}. Their code targets ChampSim, and
+gem5~\cite{gem5,gem5v20} has neither.
 
 gem5 also differs from these simulators in ways that matter to both policies:
 its LLC passes the L2's clean-eviction notices to the policy, which cannot
@@ -286,7 +286,7 @@ xalancbmk, and omnetpp, where the policies differ most, also use 1 and 4\,MB.
 \emph{Metrics.} MPKI is the number of demand LLC misses $M$ per thousand
 measured instructions. \emph{Misses removed} is $1 - M/M_\text{LRU}$, and
 \emph{IPC speedup} is $\text{IPC}/\text{IPC}_\text{LRU} - 1$, so positive
-values are better than LRU. Differences between percentages are in percentage points. Differences and estimates are computed from unrounded values, so they can differ by 0.1 from the same arithmetic on rounded table entries. Sections~\ref{sec:valid} and~\ref{sec:perf} report gem5 statistics, and
+values are better than LRU. Differences between percentages are in percentage points. Differences and estimates use unrounded values, so they can differ by 0.1 from arithmetic on rounded table entries. Sections~\ref{sec:valid} and~\ref{sec:perf} report gem5 statistics, and
 each analysis in Section~\ref{sec:analysis} names its source. Our repository
 holds the scripts and results behind every number~\cite{repo}.
 
@@ -298,9 +298,9 @@ set cycles through 24 lines with 16 ways. Each pass of \emph{mix} reads a
 
 \emph{Offline trace analysis.} We replay every LLC event of a SPEC run, logged
 from the end of the fast-forward, through our Python models of LRU, OPT, and
-Mockingjay with and without bypassing. One stream can stand for all policies,
-whose LLC accesses differ by less than 0.4\%. The models start with an empty
-cache while gem5 starts warm, so their miss counts differ from gem5's
+Mockingjay with and without bypassing. One stream serves all policies, whose
+LLC accesses differ by less than 0.4\%. The models start empty
+while gem5 starts warm, so their misses differ from gem5's
 ($-5.2\%$ to $+2.8\%$ for Mockingjay and $-3.4\%$ to $+0.3\%$ for LRU, except
 on xalancbmk at 4\,MB, where the model's cache never fills), and we compare
 policies only within the models.
@@ -314,7 +314,7 @@ policies only within the models.
 \caption{Event-by-event check of gem5 against our reference models
 (microbenchmarks: 6 passes, 2\,MB LLC; SPEC: first 30 million instructions).
 Accesses: LLC demand accesses. Victims: evictions of valid lines, including
-those caused by writebacks. Mismatch: events where gem5 and the model disagree. Each policy is a separate gem5 run, so the access counts differ slightly between policies (Section~\ref{sec:method}).}
+those caused by writebacks. Mismatch: events where gem5 and the model disagree. Each policy is a separate gem5 run, so access counts differ slightly (Section~\ref{sec:method}).}
 \label{tab:valid}
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}llrrr@{}}
@@ -334,10 +334,10 @@ Mockingjay & fit, thrash, mix & 1,362,923 & 1,571,344 & 0 \\
 \end{tabular}
 \end{table}
 
-The debug flag of each policy logs every LLC event and decision. Our Python
-reference model takes only the order of events and gem5's chosen ways from the
-log and computes everything else itself. It compares every OPTgen decision,
-counter, prediction, RRPV, and victim for Hawkeye, including the aging and
+Each policy's debug flag logs every LLC event and decision. Our Python
+reference model takes only the event order and gem5's chosen ways from the
+log and computes everything else. It checks every OPTgen decision,
+counter, prediction, RRPV, and victim for Hawkeye, including aging and
 detraining of other lines, and every ETR and victim for Mockingjay. No run has
 a mismatch (Table~\ref{tab:valid}).
 
@@ -353,8 +353,8 @@ victims instead of following gem5 also hit and missed on the same gcc and omnetp
 \caption{LLC miss rate (\%, misses per demand access) on the microbenchmarks
 with a 2\,MB LLC, from gem5. LRU to SHiP are built into gem5. Bold: lowest
 rate apart from OPT. fit has only
-compulsory misses under every policy (15.0\% with 6 passes, 5.0\% with 20).
-OPT comes from our model of the demand stream without writebacks.}
+compulsory misses (15.0\% with 6 passes, 5.0\% with 20).
+OPT: our model of the demand stream without writebacks.}
 \label{tab:micro}
 \setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{@{}lrrrr@{}}
@@ -403,10 +403,10 @@ Hawkeye, Mockingjay, their variants, and the best baseline.}
 
 \begin{table*}[t]
 \centering
-\caption{LLC misses removed (\%) / IPC speedup (\%) relative to LRU, from gem5.
+\caption{LLC misses removed (\%) / IPC speedup (\%) vs.\ LRU, from gem5.
 A positive value is better than LRU. ``Best baseline'' is the built-in gem5
 policy (SRRIP, BRRIP, DRRIP, or SHiP) with the highest IPC. MPKI and IPC are those
-of LRU. Bold marks the largest miss reduction on each benchmark (omnetpp has
+of LRU. Bold: largest miss reduction on each benchmark (omnetpp has
 none).}
 \label{tab:sweep}
 \setlength{\tabcolsep}{3.5pt}
@@ -447,9 +447,9 @@ loses the most (8.3\% more misses and 6.7\% lower IPC at 2\,MB).
 \emph{xalancbmk.} Its trace touches about 4.2\,MB of distinct lines
 (Table~\ref{tab:room}). At 1 and 2\,MB, Mockingjay removes far more misses than
 Hawkeye (28.7\% against 11.5\% at 2\,MB), and 82\% of the difference at 2\,MB is in data lines. BRRIP removes
-even more (37.4\%), as it does on thrash, which suggests that xalancbmk
+even more (37.4\%), as on thrash, suggesting that xalancbmk
 repeatedly reuses somewhat more data than the LLC holds. At 4\,MB, Mockingjay
-has 30\% more misses than LRU, but the MPKI rises only from 0.15 to 0.20 and
+has 30\% more misses than LRU, but MPKI rises only from 0.15 to 0.20 and
 IPC drops by 0.5\% (Section~\ref{sec:xalanc}).
 
 \emph{omnetpp, gcc, xz, and deepsjeng.} With a 2\,MB LLC, no policy changes the
@@ -499,8 +499,8 @@ deepsjeng & 2\,MB & 2.1$\times$ & 52.2 & 99.2\% & 52.1 & 0.2\% \\
 \end{tabular}
 \end{table}
 
-In the offline model, a \emph{first use} is an access to a line not seen earlier in the trace. A first use misses under every policy, so the share of first
-uses among LRU's misses bounds what any policy can gain
+In the offline model, a \emph{first use} is an access to a line not seen earlier in the trace. A first use misses under every policy, so their share
+of LRU's misses bounds what any policy can gain
 (Table~\ref{tab:room}). On mcf and on xalancbmk at 2\,MB, most of LRU's misses
 go to lines used before, and OPT removes 27--55\% of LRU's misses. On xz, gcc,
 omnetpp, and deepsjeng, 95--99\% of LRU's misses are first uses, and OPT
@@ -517,8 +517,8 @@ traversal of the network description (\texttt{NEDElement}), and the network
 builder (\texttt{cNEDNetworkBuilder}) also appears. Building the network
 allocates and fills one object after another, and the lines of each new object
 are used while it is set up and rarely afterwards. The empty starting cache
-does not explain the result, because gem5's LRU, which starts warm, has almost
-the same number of misses (137,403 in gem5 against 137,441 in the model).
+does not explain the result, because gem5's LRU, which starts warm, has nearly as
+many misses (137,403 against 137,441 in the model).
 
 Two consequences follow. In this region, a policy has at most 1,209 misses to
 remove (0.9\% of LRU's) and about 1.1 million LRU hits that it can turn into
@@ -547,8 +547,8 @@ A PC-based policy thus seems to need separate handling for instruction lines.
 \begin{table}[t]
 \centering
 \caption{LLC demand accesses on omnetpp (2\,MB LLC, measured region) that miss
-under gem5's Hawkeye but hit when the LRU model replays the same trace, and
-the reverse, by what Hawkeye last did with the line.}
+under gem5's Hawkeye but hit in the LRU model of the same trace, and
+the reverse, by Hawkeye's last action on the line.}
 \label{tab:omnetpp}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrr@{}}
@@ -580,9 +580,9 @@ Two smaller causes remain. PCs in shared code such as \texttt{memcpy} and
 \texttt{malloc} bring in lines with mixed reuse, which a per-PC prediction
 cannot separate. Also, 14\% of the lost data lines had been evicted while the
 L2 still held them, and the L2's later writeback inserted them as
-cache-averse, whereas LRU places a writeback at the most recently used
-position. Mockingjay loses in a similar way. In gem5's eviction log, 90\% of
-its extra misses at 2\,MB are lines that it had evicted as never reused
+cache-averse, whereas LRU inserts a writeback as most recently used.
+Mockingjay loses similarly: in gem5's eviction log, 90\% of
+its extra misses at 2\,MB are lines it had evicted as never reused
 (ETR 15), yet 82\% of the lost lines not filled by a writeback were used again
 within 16 accesses to their set.
 
@@ -607,9 +607,10 @@ misses.
 \begin{table}[t]
 \centering
 \caption{Mockingjay with and without bypassing in the offline model. Bypassed
-fills: share of the misses that the original design would not insert. Misses
-saved: share of the no-bypass misses that bypassing avoids. Misses removed
-relative to LRU: measured in gem5, and estimated for the original design by scaling gem5's misses by the misses saved, using unrounded values.}
+fills: share of misses the original design would not insert. Misses saved:
+share of no-bypass misses that bypassing avoids. Misses removed vs.\ LRU:
+in gem5, and estimated for the original design by scaling gem5's misses by the
+misses saved (unrounded values).}
 \label{tab:bypass}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}llrrrr@{}}
@@ -652,6 +653,26 @@ lift these limits, and to add prefetchers and multiple cores.
 %% ------------------------------------------------------------------
 \section*{Division of Labor}
 
+\begin{table}[t]
+\centering
+\caption{Milestones of our status report and their final status. Week~1
+began Oct.~29. $^*$Moved to Dec.~6.}
+\label{tab:timeline}
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\columnwidth}lll@{}}
+\toprule
+Milestone & Planned & Hawkeye & Mockingjay \\
+\midrule
+1. Setup & Week 1 & \textbf{Met} & \textbf{Met} \\
+2. Implementation & Week 2 & \textbf{Early} (Week 1) & \textbf{Late} (Week 3) \\
+3. Functional validation & Week 3 & \textbf{Met} & \textbf{Met} \\
+4. Performance evaluation & Week 4 & \textbf{Early} (Week 2) & \textbf{Early} (Week 3) \\
+5. Final report & Week 5\rlap{$^*$} & \textbf{Met} & \textbf{Met} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:timeline} updates the milestones of our status report.
 Vito Wang implemented Hawkeye and its variants in gem5, found and fixed the
 clean-eviction and software-prefetch problems, wrote the Hawkeye reference
 model, validated Hawkeye event by event, reviewed the gem5 code of Mockingjay,

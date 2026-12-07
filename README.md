@@ -162,3 +162,4 @@
   - 開頭與 caption 標明哪些來自論文、哪些是 gem5 內建、哪些是我們做的；第 III 節改名 The Two Policies as Published。
   - 新增 `tools/report_numbers.py` 與 `results/08_report_numbers.md`（幾何平均 IPC、82%、0.4% 等推算數字）。
   - 晚上依組員的檢查再修：Methodology 寫明差值與估計值用未四捨五入的數字算（thrash 20 輪的差距 3.41 寫 3.4、Table VI omnetpp −10.30% 寫 −10.3%）；Table I 註明各策略是分開的 gem5 run，所以 access 數略有不同（Hawkeye 與 Mockingjay 三個微基準差 7）；微基準與 OPT 的差距改寫成精確值（4.1／4.5 與 1.0／0.3 個百分點，OPT 用 `tools/mockingjay_ref.py` 重算）。這些數字也加進 `tools/report_numbers.py`。
+  - 依老師要求照 status report 的方向，在 Division of Labor 加 Table VII（status report 五個里程碑、預定週次、Hawkeye／Mockingjay 的最終狀態，只寫週次）。為維持 8 頁，摘要、Introduction、Methodology、Section VIII 與 Table I／II／III／V／VI 的 caption 刪了一些字；所有數字、圖與參考文獻不變（逐一比對過）。
